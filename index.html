@@ -12,7 +12,10 @@
         <div class="logo">MASK-ON</div>
         <div class="subtitle">Smart Character Sheet & Roll Calculator (local)</div>
       </div>
-      <div class="appStatus" id="appStatus" aria-live="polite"></div>
+      <div class="headerTools">
+        <button class="btn secondary" id="themeToggle" type="button" aria-pressed="false">Light Mode</button>
+        <div class="appStatus" id="appStatus" aria-live="polite"></div>
+      </div>
     </header>
 
     <!-- HOME VIEW -->
@@ -23,6 +26,7 @@
           <div class="homeActions">
             <button class="btn primary" id="homeContinue" type="button">Continue</button>
             <button class="btn" id="homeCreateNew" type="button">Create New Character</button>
+            <button class="btn secondary" id="homeGMMode" type="button">Open GM Console</button>
             <label class="btn secondary" for="homeImportCharacter">Load Character (.json)</label>
             <input id="homeImportCharacter" type="file" accept="application/json,.json" hidden />
           </div>
@@ -35,6 +39,7 @@
             <li><a href="rules/Masks-Basic-Moves.pdf" target="_blank" rel="noopener" aria-label="Masks: Basic Moves PDF, opens in a new tab">Masks: Basic Moves</a></li>
             <li><a href="rules/Masks-GM-Sheets.pdf" target="_blank" rel="noopener" aria-label="Masks: GM Sheets PDF, opens in a new tab">Masks: GM Sheets</a></li>
           </ul>
+          <div class="hint">These links open local files from the rules folder.</div>
         </div>
 
         <div class="homeCard">
@@ -46,8 +51,36 @@
             <li><a href="playbooks/MASKS_AEGIS_Playbooks_Brain_042618.pdf" target="_blank" rel="noopener" aria-label="A.E.G.I.S. Brain playbook PDF, opens in a new tab">A.E.G.I.S.: The Brain</a></li>
             <li><a href="playbooks/MASKS_AEGIS_Playbooks_Soldier_042618.pdf" target="_blank" rel="noopener" aria-label="A.E.G.I.S. Soldier playbook PDF, opens in a new tab">A.E.G.I.S.: The Soldier</a></li>
           </ul>
+          <div class="hint">These links open local files from the playbooks folder.</div>
         </div>
       </div>
+    </section>
+
+    <!-- GM VIEW -->
+    <section id="viewGM" class="view" aria-label="Game Master">
+      <main class="gmLayout" role="main">
+        <section class="panel gmPanel" id="panelGM" aria-label="GM console">
+          <div class="panelHeader">
+            <h2>GM Console</h2>
+            <div class="viewActions">
+              <button class="btn secondary" id="gmNavHome" type="button">Home</button>
+            </div>
+          </div>
+
+          <div class="section">
+            <h3>GM Sheets</h3>
+            <ul class="linkList">
+              <li><a href="rules/Masks-GM-Sheets.pdf" target="_blank" rel="noopener" aria-label="Masks GM Sheets PDF, opens in a new tab">Open Masks: GM Sheets (PDF)</a></li>
+              <li><a href="rules/Masks-Basic-Moves.pdf" target="_blank" rel="noopener" aria-label="Masks Basic Moves PDF, opens in a new tab">Open Masks: Basic Moves (PDF)</a></li>
+            </ul>
+          </div>
+
+          <div class="section">
+            <h3>Basic Moves & GM Reference</h3>
+            <div id="gmReference" class="rules"></div>
+          </div>
+        </section>
+      </main>
     </section>
 
     <!-- APP VIEWS (Create/Review + Play share the same layout) -->
@@ -73,6 +106,7 @@
               <span>Playbook</span>
               <select id="playbook"></select>
             </label>
+            <a id="playbookPdfSelectLink" class="hint" href="#" target="_blank" rel="noopener" hidden>Open selected playbook PDF</a>
             <div class="hint">Next: fill in your character details and playbook choices.</div>
           </div>
         </div>
@@ -97,11 +131,13 @@
             <div class="field setupOnly">
               <span>Playbook</span>
               <div class="staticValue" id="playbookCreateDisplay"></div>
+              <a id="playbookPdfCreateLink" class="hint" href="#" target="_blank" rel="noopener" hidden>Open selected playbook PDF</a>
             </div>
 
             <div class="field playOnly">
               <span>Playbook</span>
               <div class="staticValue" id="playbookDisplay"></div>
+              <a id="playbookPdfPlayLink" class="hint" href="#" target="_blank" rel="noopener" hidden>Open selected playbook PDF</a>
             </div>
           </div>
 

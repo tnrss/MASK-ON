@@ -38,7 +38,7 @@ Users can get this app in either way:
 - Clone with git:
 
 ```bash
-git clone <REPO_URL>
+git clone https://github.com/tnrss/MASK-ON.git
 cd MASK-ON
 ```
 
@@ -50,9 +50,17 @@ Then run with one of the local methods above.
 - styles.css: visual theme and component styling
 - app.js: app logic, rendering, and roll engine
 - masks_game_data.json: move and rules data
-- rules/: PDF references
-- playbooks/: playbook PDFs
+- rules/: user-supplied rules PDFs (not redistributed in this repo)
+- playbooks/: user-supplied playbook PDFs (not redistributed in this repo)
 - dice_images/: SVG dice faces
+
+## Third-party PDF files
+
+This repository does not redistribute Masks rulebook/playbook PDFs.
+
+- Put your legally obtained rules PDFs in rules/
+- Put your legally obtained playbook PDFs in playbooks/
+- Keep filenames matching the links used in the app
 
 ## License
 

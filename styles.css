@@ -18,17 +18,50 @@
   --sans: "Avenir Next", "Trebuchet MS", "Segoe UI", Tahoma, Verdana, sans-serif;
 }
 
+html[data-theme="light"] {
+  --bg: #e7edf5;
+  --text: #172231;
+}
+
+body[data-theme="light"] {
+  --bg: #e7edf5;
+  --panel: #f6f9fd;
+  --panel2: #edf3fb;
+  --panel3: #ffffff;
+  --text: #172231;
+  --muted: #4f6278;
+  --border: #bfd0e4;
+  --accent: #8b5e00;
+  --accent2: #0a7ac2;
+  --good: #1a8752;
+  --warn: #a56a00;
+  --bad: #b83030;
+  --shadow: rgba(29, 53, 82, 0.12);
+  --glow: rgba(10, 122, 194, 0.1);
+}
+
 * { box-sizing: border-box; }
 
-html, body {
+html {
   height: 100%;
   margin: 0;
+  background: var(--bg);
+}
+
+body {
+  min-height: 100%;
+  margin: 0;
   background:
-    radial-gradient(1200px 800px at 10% 10%, rgba(57, 177, 255, 0.14), transparent 55%),
-    radial-gradient(1100px 700px at 92% 0%, rgba(245, 208, 0, 0.12), transparent 52%),
-    linear-gradient(170deg, #0d1623, var(--bg) 58%);
+    linear-gradient(rgba(10, 17, 27, 0.84), rgba(10, 17, 27, 0.84)),
+    url("CoolBackground.webp") center / cover fixed no-repeat;
   color: var(--text);
   font-family: var(--sans);
+}
+
+body[data-theme="light"] {
+  background:
+    linear-gradient(rgba(231, 237, 245, 0.88), rgba(231, 237, 245, 0.88)),
+    url("CoolBackground.webp") center / cover fixed no-repeat;
 }
 
 body {
@@ -43,6 +76,102 @@ body::before {
   background-image: linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
   background-size: 30px 30px;
   opacity: 0.18;
+}
+
+body[data-theme="light"]::before {
+  opacity: 0.09;
+}
+
+body[data-theme="light"] .appHeader {
+  background: linear-gradient(180deg, rgba(250, 252, 255, 0.96), rgba(239, 245, 252, 0.94));
+  box-shadow: 0 8px 20px rgba(29, 53, 82, 0.14);
+}
+
+body[data-theme="light"] .homeCard {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(241, 247, 253, 0.96));
+}
+
+body[data-theme="light"] .homeCard:hover {
+  border-color: #99b8d8;
+  box-shadow: 0 14px 26px rgba(29, 53, 82, 0.16), 0 0 0 1px rgba(10, 122, 194, 0.09);
+}
+
+body[data-theme="light"] .linkList a:hover,
+body[data-theme="light"] .rules summary:hover {
+  color: #7a4f00;
+}
+
+body[data-theme="light"] .staticValue,
+body[data-theme="light"] .field input[type="text"],
+body[data-theme="light"] .field input[type="number"],
+body[data-theme="light"] .field select,
+body[data-theme="light"] .rollBox input[type="text"],
+body[data-theme="light"] .rollBox input[type="number"],
+body[data-theme="light"] .rollBox select,
+body[data-theme="light"] .moveCheck input[type="text"],
+body[data-theme="light"] .moveCheck input[type="number"],
+body[data-theme="light"] .moveCheck select,
+body[data-theme="light"] textarea {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(246, 250, 255, 0.96));
+}
+
+body[data-theme="light"] .panel,
+body[data-theme="light"] .preRoll,
+body[data-theme="light"] .rollArea,
+body[data-theme="light"] .resolution,
+body[data-theme="light"] .rules details {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(243, 248, 254, 0.96));
+}
+
+body[data-theme="light"] .conditionRow,
+body[data-theme="light"] .edgeArea,
+body[data-theme="light"] .driveBlock,
+body[data-theme="light"] .driveRow,
+body[data-theme="light"] .drivePickRow,
+body[data-theme="light"] .moveCheck,
+body[data-theme="light"] .toggle label,
+body[data-theme="light"] .overrideArea,
+body[data-theme="light"] .splitter {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+body[data-theme="light"] .splitter {
+  border-color: #b8cde2;
+}
+
+body[data-theme="light"] .splitter::after {
+  background: rgba(122, 79, 0, 0.35);
+}
+
+body[data-theme="light"] .btn {
+  background: linear-gradient(180deg, #ffffff, #edf4fb);
+}
+
+body[data-theme="light"] .btn:hover {
+  border-color: #90afd0;
+  box-shadow: 0 6px 14px rgba(29, 53, 82, 0.14), 0 0 0 1px rgba(10, 122, 194, 0.08);
+}
+
+body[data-theme="light"] .btn.primary {
+  border-color: #b08b2f;
+  background: linear-gradient(180deg, #f8e6b8, #eed089);
+  color: #4d3200;
+  box-shadow: 0 0 0 1px rgba(122, 79, 0, 0.16) inset;
+}
+
+body[data-theme="light"] .btn.secondary {
+  background: linear-gradient(180deg, #ffffff, #e8f1fb);
+}
+
+body[data-theme="light"] .section h3,
+body[data-theme="light"] .driveTitle {
+  color: #365170;
+}
+
+.headerTools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
 }
 
 .appHeader {
@@ -84,19 +213,38 @@ body::before {
 
 /* Views */
 #viewHome { padding: 14px; }
+#viewGM { padding: 14px; }
 #viewApp { padding: 0; }
 
 body:not([data-view]) #viewHome { display: block; }
+body:not([data-view]) #viewGM { display: none; }
 body:not([data-view]) #viewApp { display: none; }
 
 body[data-view="home"] #viewHome { display: block; }
+body[data-view="home"] #viewGM { display: none; }
 body[data-view="home"] #viewApp { display: none; }
 
+body[data-view="gm"] #viewHome,
+body[data-view="gm"] #viewApp { display: none; }
+
+body[data-view="gm"] #viewGM { display: block; }
+
 body[data-view="create"] #viewHome,
-body[data-view="play"] #viewHome { display: none; }
+body[data-view="play"] #viewHome,
+body[data-view="create"] #viewGM,
+body[data-view="play"] #viewGM { display: none; }
 
 body[data-view="create"] #viewApp,
 body[data-view="play"] #viewApp { display: block; }
+
+.gmLayout {
+  padding: 0 14px 14px;
+}
+
+.gmPanel {
+  max-width: 1200px;
+  margin: 0 auto;
+}
 
 .homeGrid {
   display: grid;

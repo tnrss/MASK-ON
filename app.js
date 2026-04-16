@@ -2,6 +2,7 @@ const STORAGE_KEY = 'masks_character';
 
 const UI_LEFT_WIDTH_KEY = 'masks_ui_left_width';
 const UI_RULES_OPEN_KEY = 'masks_ui_rules_open';
+const UI_THEME_KEY = 'masks_ui_theme';
 const STATE_SCHEMA_VERSION = 1;
 
 const LABEL_MIN = -2;
@@ -38,11 +39,53 @@ const ADULT_ADVANCEMENTS = [
   'Retire from the life or become a paragon of the city',
 ];
 
+const GM_SHEET_CORE_SECTIONS = [
+  'Make Halcyon City feel like a comic book world in motion.',
+  'Keep the spotlight on the heroes and their messy lives.',
+  'Push hard on consequences when they miss or hesitate.',
+  'Use Conditions, Influence, and collateral damage to escalate scenes.',
+  'Ask provocative questions and build from the answers.',
+];
+
+const GM_HARD_MOVE_EXAMPLES = [
+  'Separate them from each other or from what they need.',
+  'Capture someone, expose someone, or put someone in immediate danger.',
+  'Inflict a condition and show the emotional fallout.',
+  'Take away an opportunity, asset, or position of control.',
+  'Escalate the threat level with new dangers or collateral damage.',
+  'Announce off-panel trouble and cut back at the worst time.',
+  'Shift labels via NPC influence or social pressure.',
+  'Turn their move back on them with a twist or hard bargain.',
+];
+
 const PLAYBOOK_ADVANCEMENT_EXTRAS = {
   the_bull: [
     "Choose another two roles for The Bull’s Heart",
     'Add +1 to any two Labels',
   ],
+};
+
+const PLAYBOOK_PDF_BY_ID = {
+  the_beacon: 'THEBEACON.pdf',
+  the_brain: 'THEBRAIN.pdf',
+  the_bull: 'THEBULL.pdf',
+  the_delinquent: 'THEDELINQUENT.pdf',
+  the_doomed: 'THEDOOMED.pdf',
+  the_harbinger: 'THEHARBINGER.pdf',
+  the_innocent: 'THEINNOCENT.pdf',
+  the_janus: 'THEJANUS.pdf',
+  the_joined: 'THEJOINED.pdf',
+  the_legacy: 'THELEGACY.pdf',
+  the_newborn: 'THENEWBORN.pdf',
+  the_nomad: 'THENOMAD.pdf',
+  the_nova: 'THENOVA.pdf',
+  the_outsider: 'THEOUTSIDER.pdf',
+  the_protege: 'THEPROTEGE.pdf',
+  the_reformed: 'THEREFORMED.pdf',
+  the_scion: 'THESCION.pdf',
+  the_soldier: 'THESOLDIER.pdf',
+  the_star: 'THESTAR.pdf',
+  the_transformed: 'THETRANSFORMED.pdf',
 };
 
 const SPECIAL_MOVES = {
@@ -582,6 +625,7 @@ const DEFAULT_STATE = JSON.parse(JSON.stringify(state));
 
 const els = {
   appStatus: document.getElementById('appStatus'),
+  themeToggle: document.getElementById('themeToggle'),
   characterName: document.getElementById('characterName'),
   heroName: document.getElementById('heroName'),
   realName: document.getElementById('realName'),
@@ -620,15 +664,18 @@ const els = {
 
   // Views
   viewHome: document.getElementById('viewHome'),
+  viewGM: document.getElementById('viewGM'),
   viewApp: document.getElementById('viewApp'),
 
   // Home actions
   homeContinue: document.getElementById('homeContinue'),
   homeCreateNew: document.getElementById('homeCreateNew'),
+  homeGMMode: document.getElementById('homeGMMode'),
   homeImportCharacter: document.getElementById('homeImportCharacter'),
 
   // Create/Play navigation
   navHome: document.getElementById('navHome'),
+  gmNavHome: document.getElementById('gmNavHome'),
   changePlaybook: document.getElementById('changePlaybook'),
   createNext: document.getElementById('createNext'),
   editCharacter: document.getElementById('editCharacter'),
@@ -637,6 +684,9 @@ const els = {
   // Read-only display (Create details + Play view)
   playbookCreateDisplay: document.getElementById('playbookCreateDisplay'),
   playbookDisplay: document.getElementById('playbookDisplay'),
+  playbookPdfSelectLink: document.getElementById('playbookPdfSelectLink'),
+  playbookPdfCreateLink: document.getElementById('playbookPdfCreateLink'),
+  playbookPdfPlayLink: document.getElementById('playbookPdfPlayLink'),
 
   actionSelector: document.getElementById('actionSelector'),
   overrideArea: document.getElementById('overrideArea'),
@@ -668,10 +718,26 @@ const els = {
   openRules: document.getElementById('openRules'),
 
   rulesReference: document.getElementById('rulesReference'),
+  gmReference: document.getElementById('gmReference'),
 };
 
 function setStatus(msg) {
   els.appStatus.textContent = msg;
+}
+
+function applyTheme(theme, { save = true } = {}) {
+  const nextTheme = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = nextTheme;
+  document.body.dataset.theme = nextTheme;
+
+  if (els.themeToggle) {
+    const isLight = nextTheme === 'light';
+    els.themeToggle.textContent = isLight ? 'Dark Mode' : 'Light Mode';
+    els.themeToggle.setAttribute('aria-pressed', String(isLight));
+    els.themeToggle.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
+  }
+
+  if (save) localStorage.setItem(UI_THEME_KEY, nextTheme);
 }
 
 function clampLabel(n) {
@@ -765,6 +831,9 @@ function setLeftWidthPx(px, { save = true } = {}) {
 }
 
 function loadUiPrefs() {
+  const themeRaw = localStorage.getItem(UI_THEME_KEY);
+  applyTheme(themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : 'dark', { save: false });
+
   const rulesOpenRaw = localStorage.getItem(UI_RULES_OPEN_KEY);
   const rulesOpen = rulesOpenRaw == null ? false : rulesOpenRaw === '1';
   setRulesOpen(rulesOpen, { save: false });
@@ -778,7 +847,7 @@ function loadUiPrefs() {
 
 function viewFromHash() {
   const h = (window.location.hash || '').replace(/^#/, '').trim();
-  if (h === 'create' || h === 'play' || h === 'home') return h;
+  if (h === 'create' || h === 'play' || h === 'home' || h === 'gm') return h;
   return 'home';
 }
 
@@ -788,7 +857,7 @@ function setCreateStep(step) {
 }
 
 function setView(view, { updateHash = true, replace = true, render = true } = {}) {
-  const v = view === 'create' || view === 'play' ? view : 'home';
+  const v = view === 'create' || view === 'play' || view === 'gm' ? view : 'home';
   document.body.dataset.view = v;
 
   if (v !== 'create') {
@@ -1553,6 +1622,28 @@ function renderPlaybookSelect() {
 
   if (els.playbookDisplay) {
     els.playbookDisplay.textContent = pbName;
+  }
+
+  renderPlaybookPdfLinks();
+}
+
+function renderPlaybookPdfLinks() {
+  const fileName = PLAYBOOK_PDF_BY_ID[state.playbook] || null;
+  const href = fileName ? `playbooks/${fileName}` : '';
+  const pbName = gameData?.playbooks?.[state.playbook]?.name || 'this playbook';
+  const links = [els.playbookPdfSelectLink, els.playbookPdfCreateLink, els.playbookPdfPlayLink];
+
+  for (const link of links) {
+    if (!link) continue;
+    if (!href) {
+      link.hidden = true;
+      link.removeAttribute('href');
+      continue;
+    }
+
+    link.hidden = false;
+    link.href = href;
+    link.setAttribute('aria-label', `Open ${pbName} playbook PDF in a new tab`);
   }
 }
 
@@ -4110,35 +4201,35 @@ function renderDiceMode() {
   }
 }
 
+function makeMoveDetails(m) {
+  const d = document.createElement('details');
+  const s = document.createElement('summary');
+  s.textContent = m.name;
+
+  const block = document.createElement('div');
+  block.className = 'ruleBlock';
+
+  const desc = document.createElement('div');
+  desc.className = 'desc';
+  desc.textContent = m.description || '';
+
+  const pre = document.createElement('pre');
+  const r10 = m.results?.['10+'] ? `10+: ${m.results['10+']}` : '';
+  const r79 = m.results?.['7-9'] ? `\n\n7-9: ${m.results['7-9']}` : '';
+  const r6 = m.results?.['6-'] ? `\n\n6-: ${m.results['6-']}` : '';
+  pre.textContent = `${r10}${r79}${r6}`.trim();
+
+  block.appendChild(desc);
+  if (pre.textContent) block.appendChild(pre);
+
+  d.appendChild(s);
+  d.appendChild(block);
+  return d;
+}
+
 function renderRulesReference() {
-  if (!gameData) return;
+  if (!gameData || !els.rulesReference) return;
   els.rulesReference.innerHTML = '';
-
-  const makeMoveDetails = (m) => {
-    const d = document.createElement('details');
-    const s = document.createElement('summary');
-    s.textContent = m.name;
-
-    const block = document.createElement('div');
-    block.className = 'ruleBlock';
-
-    const desc = document.createElement('div');
-    desc.className = 'desc';
-    desc.textContent = m.description || '';
-
-    const pre = document.createElement('pre');
-    const r10 = m.results?.['10+'] ? `10+: ${m.results['10+']}` : '';
-    const r79 = m.results?.['7-9'] ? `\n\n7-9: ${m.results['7-9']}` : '';
-    const r6 = m.results?.['6-'] ? `\n\n6-: ${m.results['6-']}` : '';
-    pre.textContent = `${r10}${r79}${r6}`.trim();
-
-    block.appendChild(desc);
-    if (pre.textContent) block.appendChild(pre);
-
-    d.appendChild(s);
-    d.appendChild(block);
-    return d;
-  };
 
   const basics = document.createElement('details');
   basics.open = true;
@@ -4161,6 +4252,58 @@ function renderRulesReference() {
 
   els.rulesReference.appendChild(basics);
   els.rulesReference.appendChild(adults);
+}
+
+function renderGmReference() {
+  if (!gameData || !els.gmReference) return;
+  els.gmReference.innerHTML = '';
+
+  const basics = document.createElement('details');
+  basics.open = true;
+  const bs = document.createElement('summary');
+  bs.textContent = 'Basic Moves (Quick GM Reference)';
+  basics.appendChild(bs);
+  const bb = document.createElement('div');
+  bb.className = 'ruleBlock';
+  for (const m of Object.values(gameData.basic_moves || {})) bb.appendChild(makeMoveDetails(m));
+  basics.appendChild(bb);
+
+  const gmCore = document.createElement('details');
+  gmCore.open = true;
+  const gcs = document.createElement('summary');
+  gcs.textContent = 'GM Sheet: Core Reminders';
+  gmCore.appendChild(gcs);
+  const gcb = document.createElement('div');
+  gcb.className = 'ruleBlock';
+  const gcList = document.createElement('ul');
+  gcList.className = 'linkList';
+  for (const item of GM_SHEET_CORE_SECTIONS) {
+    const li = document.createElement('li');
+    li.textContent = item;
+    gcList.appendChild(li);
+  }
+  gcb.appendChild(gcList);
+  gmCore.appendChild(gcb);
+
+  const gmHard = document.createElement('details');
+  const ghs = document.createElement('summary');
+  ghs.textContent = 'GM Hard Move Ideas';
+  gmHard.appendChild(ghs);
+  const ghb = document.createElement('div');
+  ghb.className = 'ruleBlock';
+  const ghList = document.createElement('ul');
+  ghList.className = 'linkList';
+  for (const item of GM_HARD_MOVE_EXAMPLES) {
+    const li = document.createElement('li');
+    li.textContent = item;
+    ghList.appendChild(li);
+  }
+  ghb.appendChild(ghList);
+  gmHard.appendChild(ghb);
+
+  els.gmReference.appendChild(basics);
+  els.gmReference.appendChild(gmCore);
+  els.gmReference.appendChild(gmHard);
 }
 
 function renderAll() {
@@ -4268,10 +4411,18 @@ function renderAll() {
   renderActionSelector();
   renderDiceMode();
   renderRulesReference();
+  renderGmReference();
   renderPreRoll();
 }
 
 function wireEvents() {
+  if (els.themeToggle) {
+    els.themeToggle.addEventListener('click', () => {
+      const currentTheme = document.body.dataset.theme === 'light' ? 'light' : 'dark';
+      applyTheme(currentTheme === 'light' ? 'dark' : 'light');
+    });
+  }
+
   // Home navigation
   if (els.homeContinue) {
     els.homeContinue.addEventListener('click', () => {
@@ -4297,6 +4448,12 @@ function wireEvents() {
     });
   }
 
+  if (els.homeGMMode) {
+    els.homeGMMode.addEventListener('click', () => {
+      setView('gm');
+    });
+  }
+
   if (els.homeImportCharacter) {
     els.homeImportCharacter.addEventListener('change', async () => {
       const file = els.homeImportCharacter.files?.[0];
@@ -4315,6 +4472,7 @@ function wireEvents() {
 
   // Create/Play navigation
   if (els.navHome) els.navHome.addEventListener('click', () => setView('home'));
+  if (els.gmNavHome) els.gmNavHome.addEventListener('click', () => setView('home'));
 
   if (els.createNext) {
     els.createNext.addEventListener('click', () => {

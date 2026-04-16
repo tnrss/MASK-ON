@@ -15,3 +15,7 @@
 # Python cache (if any local scripts are used)
 __pycache__/
 *.pyc
+
+# User-supplied third-party PDFs (kept local, not committed)
+playbooks/*.pdf
+rules/*.pdf
