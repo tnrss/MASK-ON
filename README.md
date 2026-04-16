@@ -7,8 +7,17 @@ MASK-ON is a local-first smart character sheet and roll calculator for Masks: A 
 - Character sheet with playbook-specific fields and trackers
 - Action engine with manual or virtual 2d6 rolling
 - Rule resolution output by result tier (10+, 7-9, 6-)
+- Character creation in a native modal dialog over the Home view
+- Custom confirm dialog and toast notifications (no browser alert/confirm popups)
 - Local autosave in browser
 - Export and import character JSON files
+
+## Recent UI updates
+
+- Create flow now opens in a native dialog while keeping Home visible behind it.
+- Validation and status notifications use in-app toasts.
+- Creation-dialog notifications render inside the dialog top layer so they stay visible during setup.
+- Theme contrast was adjusted so text remains readable in both dark and light modes.
 
 ## Run locally
 
@@ -53,6 +62,8 @@ Then run with one of the local methods above.
 - rules/: user-supplied rules PDFs (not redistributed in this repo)
 - playbooks/: user-supplied playbook PDFs (not redistributed in this repo)
 - dice_images/: SVG dice faces
+- Masks Digital Companion Master Document.md: canonical implementation blueprint
+- docs/: archived/reference implementation docs
 
 ## Third-party PDF files
 

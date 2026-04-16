@@ -169,3 +169,87 @@ If a player selects these specific playbooks from the header, conditionally rend
 * **The Reformed:** Requires trackers for `Obligations` (Text input for villain name + checkboxes for obligations owed).
 * **The Scion:** Requires a "Respect" tracker (4 checkboxes) for several specific NPCs (Parent's enemy, Parent's victim, Idol, etc.).
 * **The Star:** Requires an "Audience" tracker with specific demands.
+
+## 7. Consolidated Playbook Content Reference (Canonical)
+
+This section consolidates implementation-facing guidance previously spread across separate playbook reference documents.
+
+Use this file as the source of truth for:
+- required setup prompts
+- custom UI/state trackers
+- known roll-label replacement behaviors
+
+The large raw transcription doc is retained only as archival source material.
+
+### 7.1 Global Character-Creation Requirements
+
+All playbooks require these shared fields:
+- hero name
+- real name
+- look
+- abilities
+- five backstory answers
+- team history answer
+- relationships text
+- influence text
+- selected starting playbook moves
+
+Recommended create flow:
+1. Pick playbook
+2. Fill shared character details
+3. Complete playbook-specific setup/tracker items
+4. Pick starting playbook moves
+5. Review and start play
+
+### 7.2 Playbook-Specific UI Matrix
+
+Core rules playbooks:
+- The Beacon: drives tracker (active and struck drives, refresh cycle)
+- The Bull: love/rival fields plus Bull's Heart role selector
+- The Delinquent: no unique tracker beyond standard move rendering
+- The Doomed: nemesis field, doom track, doomsigns, sanctuary features/downsides
+- The Janus: secret identity plus three obligation tracks
+- The Legacy: legacy members list
+- The Nova: burn counter and flare selections
+- The Outsider: no unique tracker beyond standard move rendering
+- The Protege: mentor plus resource selections
+- The Transformed: no unique tracker beyond standard move rendering
+
+Additional playbooks:
+- The Innocent: future-self field
+- The Joined: other-half setup and special initialization flow
+- The Newborn: lessons tracker
+- The Star: audience tracker with demand tracking
+- The Reformed: obligations tracker
+- The Harbinger: Connecting the Dots matrix + memories progression
+- The Nomad: Putting Down Roots influence-threshold tracker
+- The Scion: respect tracker matrix
+- The Brain: shame field
+- The Soldier: sixth label (Soldier) + A.E.G.I.S. order-use behavior
+
+### 7.3 Data Authority and Conflict Rules
+
+When multiple docs disagree, resolve in this order:
+1. `masks_game_data.json` for move IDs, labels, and roll text consumed by runtime
+2. this master blueprint for product behavior and UI/state requirements
+3. archived raw transcriptions for lore/wording context only
+
+### 7.4 Documentation Layout Policy
+
+Keep only high-signal implementation docs in the repository root.
+
+- Root: this master blueprint and end-user README
+- `docs/`: maintenance notes and organization guide
+- `docs/archive/`: large raw/reference source material not needed for day-to-day implementation
+
+## 8. Implemented UI Behavior Updates (April 2026)
+
+These behaviors are now implemented in the current app and should be treated as baseline product behavior:
+
+- Character creation runs in a native `dialog` overlay while the Home view remains visible behind it.
+- Browser-native `alert` and `confirm` dialogs were replaced with:
+  - in-app toast notifications for validation and status messages
+  - a custom confirmation dialog for destructive actions
+- Creation-step visibility is controlled by dialog state (`data-create-step`) instead of body-level CSS gating.
+- Validation toasts triggered during creation are rendered in the creation dialog top layer so messages are not hidden behind the modal.
+- Light/dark theme contrast fixes were applied to dialog and toast surfaces to keep text readable in both themes.

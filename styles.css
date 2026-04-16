@@ -46,6 +46,7 @@ html {
   height: 100%;
   margin: 0;
   background: var(--bg);
+  font-size: 16px;
 }
 
 body {
@@ -56,6 +57,7 @@ body {
     url("CoolBackground.webp") center / cover fixed no-repeat;
   color: var(--text);
   font-family: var(--sans);
+  font-size: 1rem;
 }
 
 body[data-theme="light"] {
@@ -199,14 +201,16 @@ body[data-theme="light"] .driveTitle {
 }
 
 .subtitle {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
+  font-weight: 600;
   margin-top: 2px;
 }
 
 .appStatus {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
+  font-weight: 500;
   text-align: right;
   max-width: 50ch;
 }
@@ -229,12 +233,13 @@ body[data-view="gm"] #viewApp { display: none; }
 
 body[data-view="gm"] #viewGM { display: block; }
 
-body[data-view="create"] #viewHome,
-body[data-view="play"] #viewHome,
+body[data-view="create"] #viewHome { display: block; }
 body[data-view="create"] #viewGM,
+body[data-view="create"] #viewApp { display: none; }
+
+body[data-view="play"] #viewHome,
 body[data-view="play"] #viewGM { display: none; }
 
-body[data-view="create"] #viewApp,
 body[data-view="play"] #viewApp { display: block; }
 
 .gmLayout {
@@ -319,8 +324,10 @@ body[data-view="play"] #viewApp { display: block; }
   background: #0b1118;
   color: var(--text);
   border-radius: 10px;
-  padding: 9px 10px;
-  font-size: 13px;
+  padding: 10px 12px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .playOnly { display: none; }
@@ -328,21 +335,16 @@ body[data-view="play"] #viewApp { display: block; }
 body[data-view="play"] .playOnly { display: grid; }
 body[data-view="play"] .setupOnly { display: none; }
 
-body[data-view="create"] #panelAction,
-body[data-view="create"] #panelRules,
-body[data-view="create"] #splitterLC,
-body[data-view="create"] #openRules { display: none !important; }
+/* Character creation dialog controls step visibility */
+#createDialog[data-create-step="playbook"] .createDetailsOnly { display: none !important; }
+#createDialog[data-create-step="details"] .createPlaybookOnly { display: none !important; }
 
-body[data-view="create"] .layout { grid-template-columns: 1fr; }
+#createDialog[data-create-step="playbook"] #startPlaying,
+#createDialog[data-create-step="playbook"] #changePlaybook,
+#createDialog[data-create-step="playbook"] #editCharacter,
+#createDialog[data-create-step="playbook"] #navHome { display: none !important; }
 
-/* Creator wizard step visibility */
-body[data-view="create"][data-create-step="playbook"] .createDetailsOnly { display: none !important; }
-body[data-view="create"][data-create-step="details"] .createPlaybookOnly { display: none !important; }
-
-body[data-view="create"][data-create-step="playbook"] #startPlaying,
-body[data-view="create"][data-create-step="playbook"] #changePlaybook { display: none !important; }
-
-body[data-view="create"][data-create-step="details"] #createNext { display: none !important; }
+#createDialog[data-create-step="details"] #createNext { display: none !important; }
 
 body[data-view="home"] #createNext,
 body[data-view="home"] #changePlaybook,
@@ -413,8 +415,9 @@ body.rulesClosed .layout {
 
 .section h3 {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: 14px;
   color: #c8d5e8;
+  font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -431,7 +434,8 @@ body.rulesClosed .layout {
 }
 
 .field span {
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--muted);
 }
@@ -451,7 +455,9 @@ textarea {
   background: linear-gradient(180deg, rgba(9, 15, 24, 0.98), rgba(9, 15, 24, 0.92));
   color: var(--text);
   border-radius: 10px;
-  padding: 9px 10px;
+  padding: 10px 12px;
+  min-height: 44px;
+  font-size: 14px;
   outline: none;
   transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
@@ -464,8 +470,9 @@ textarea { resize: vertical; }
 
 .hint {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
+  font-weight: 500;
 }
 
 .promptHint {
@@ -486,7 +493,8 @@ textarea { resize: vertical; }
 }
 
 .labelName {
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .conditions {
@@ -497,15 +505,20 @@ textarea { resize: vertical; }
 .conditionRow {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 10px;
+  gap: 12px;
   align-items: start;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
+  padding: 12px;
+  border: none;
   border-radius: 10px;
-  background: rgba(0,0,0,0.12);
+  background: rgba(0,0,0,0.10);
+  cursor: pointer;
 }
 
 .conditionRow input { margin-top: 2px; }
+
+.conditionRow:nth-child(even) { background: rgba(255,255,255,0.03); }
+
+.conditionRow:hover { background: rgba(255,255,255,0.06); }
 
 .conditionText {
   display: grid;
@@ -514,19 +527,20 @@ textarea { resize: vertical; }
 
 .conditionText .name {
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .conditionText .desc {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
+  font-weight: 500;
   line-height: 1.3;
 }
 
 .edgeArea {
-  border: 1px dashed var(--border);
+  border: none;
   border-radius: 10px;
-  padding: 10px;
+  padding: 14px;
   min-height: 56px;
   background: rgba(0,0,0,0.08);
 }
@@ -538,15 +552,15 @@ textarea { resize: vertical; }
 
 /* Beacon drives */
 .driveBlock {
-  border: 1px dashed var(--border);
+  border: none;
   border-radius: 10px;
-  padding: 10px;
+  padding: 12px;
   background: rgba(0,0,0,0.08);
 }
 
 .driveTitle {
   font-weight: 800;
-  font-size: 12px;
+  font-size: 14px;
   color: #d8deea;
 }
 
@@ -561,14 +575,18 @@ textarea { resize: vertical; }
   justify-content: space-between;
   gap: 10px;
   align-items: center;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
+  padding: 12px;
+  border: none;
   border-radius: 10px;
   background: rgba(0,0,0,0.10);
 }
 
+.driveRow:nth-child(even) { background: rgba(255,255,255,0.03); }
+
+.driveRow:hover { background: rgba(255,255,255,0.06); }
+
 .driveText {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .driveStrike {
@@ -580,11 +598,16 @@ textarea { resize: vertical; }
   grid-template-columns: auto 1fr;
   gap: 10px;
   align-items: start;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
+  padding: 12px;
+  border: none;
   border-radius: 10px;
   background: rgba(0,0,0,0.10);
+  cursor: pointer;
 }
+
+.drivePickRow:nth-child(even) { background: rgba(255,255,255,0.03); }
+
+.drivePickRow:hover { background: rgba(255,255,255,0.06); }
 
 .driveStruck {
   opacity: 0.7;
@@ -597,22 +620,28 @@ textarea { resize: vertical; }
 .moveCheck {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 10px;
+  gap: 12px;
   align-items: start;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
+  padding: 12px;
+  border: none;
   border-radius: 10px;
   background: rgba(0,0,0,0.10);
+  cursor: pointer;
 }
+
+.moveCheck:nth-child(even) { background: rgba(255,255,255,0.03); }
+
+.moveCheck:hover { background: rgba(255,255,255,0.06); }
 
 .moveCheck .name {
   font-weight: 700;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .moveCheck .desc {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
+  font-weight: 500;
 }
 
 .footerRow {
@@ -629,9 +658,11 @@ textarea { resize: vertical; }
   background: linear-gradient(180deg, #101b29, #0b1420);
   color: var(--text);
   border-radius: 10px;
-  padding: 9px 13px;
+  padding: 10px 14px;
+  min-height: 44px;
   cursor: pointer;
   font-weight: 700;
+  font-size: 14px;
   letter-spacing: 0.02em;
   transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease, filter 160ms ease;
 }
@@ -667,8 +698,9 @@ textarea { resize: vertical; }
 }
 
 .toggleLabel {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
+  font-weight: 600;
 }
 
 .toggle {
@@ -678,14 +710,15 @@ textarea { resize: vertical; }
 }
 
 .toggle label {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text);
   display: flex;
   gap: 8px;
   align-items: center;
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 7px 11px;
+  padding: 10px 12px;
+  min-height: 44px;
   background: rgba(9, 17, 27, 0.6);
 }
 
@@ -825,7 +858,7 @@ body.rulesClosed #panelRules {
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 2px 10px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .badge.good { border-color: rgba(82, 210, 115, 0.35); color: var(--good); }
@@ -837,7 +870,7 @@ body.rulesClosed #panelRules {
   word-break: break-word;
   margin: 10px 0 0;
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.35;
 }
 
@@ -908,7 +941,8 @@ body.rulesClosed #panelRules {
 
 .rules .ruleBlock .desc {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
+  font-weight: 500;
   margin-bottom: 8px;
 }
 
@@ -917,7 +951,7 @@ body.rulesClosed #panelRules {
   white-space: pre-wrap;
   word-break: break-word;
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.35;
 }
 
@@ -928,7 +962,115 @@ body.rulesClosed #panelRules {
   align-items: end;
 }
 
-.muted { color: var(--muted); font-size: 12px; }
+.muted { color: var(--muted); font-size: 14px; font-weight: 500; }
+
+.appDialog {
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  max-width: min(96vw, 1140px);
+  width: min(96vw, 1140px);
+}
+
+.appDialog::backdrop {
+  background: rgba(7, 12, 20, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+.dialogShell {
+  background: linear-gradient(180deg, var(--panel3), var(--panel2));
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+  max-height: 90vh;
+  overflow: auto;
+}
+
+.confirmCard {
+  background: linear-gradient(180deg, var(--panel3), var(--panel2));
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+}
+
+.confirmCard h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.confirmCard p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.confirmActions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.toastRegion {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 120;
+  display: grid;
+  gap: 10px;
+  max-width: min(92vw, 420px);
+}
+
+.dialogToastRegion {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.toast {
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f3f7ff;
+  background: linear-gradient(180deg, rgba(24, 40, 60, 0.96), rgba(16, 29, 45, 0.94));
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+
+#createDialog .panel {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+#createDialog .layout {
+  display: block;
+  padding: 10px;
+}
+
+body[data-theme="light"] .dialogShell,
+body[data-theme="light"] .confirmCard {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(241, 247, 253, 0.97));
+  box-shadow: 0 16px 34px rgba(29, 53, 82, 0.18);
+}
+
+body[data-theme="light"] .toast {
+  color: #172231;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(241, 247, 253, 0.97));
+  border-color: #b8cde2;
+}
+
+body[data-theme="light"] .overrideArea .title {
+  color: #7a4f00;
+}
 
 .srOnly {
   position: absolute;

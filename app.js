@@ -622,6 +622,10 @@ let state = {
 };
 
 const DEFAULT_STATE = JSON.parse(JSON.stringify(state));
+const TOAST_DEFAULT_MS = 3000;
+
+let toastTimerSeq = 0;
+let confirmResolver = null;
 
 const els = {
   appStatus: document.getElementById('appStatus'),
@@ -710,6 +714,7 @@ const els = {
   otherMod: document.getElementById('otherMod'),
 
   layout: document.getElementById('layout'),
+  panelCharacterHost: document.getElementById('panelCharacterHost'),
   panelCharacter: document.getElementById('panelCharacter'),
   panelAction: document.getElementById('panelAction'),
   panelRules: document.getElementById('panelRules'),
@@ -719,10 +724,100 @@ const els = {
 
   rulesReference: document.getElementById('rulesReference'),
   gmReference: document.getElementById('gmReference'),
+
+  createDialog: document.getElementById('createDialog'),
+  createDialogBody: document.getElementById('createDialogBody'),
+  dialogToastRegion: document.getElementById('dialogToastRegion'),
+  confirmDialog: document.getElementById('confirmDialog'),
+  confirmTitle: document.getElementById('confirmTitle'),
+  confirmMessage: document.getElementById('confirmMessage'),
+  confirmCancel: document.getElementById('confirmCancel'),
+  confirmAccept: document.getElementById('confirmAccept'),
+  toastRegion: document.getElementById('toastRegion'),
 };
 
 function setStatus(msg) {
   els.appStatus.textContent = msg;
+}
+
+function showToast(message, { duration = TOAST_DEFAULT_MS } = {}) {
+  const targetRegion = (els.createDialog?.open && els.dialogToastRegion)
+    ? els.dialogToastRegion
+    : els.toastRegion;
+  if (!targetRegion) return;
+  const text = String(message || '').trim();
+  if (!text) return;
+
+  const id = `toast-${Date.now()}-${++toastTimerSeq}`;
+  const node = document.createElement('div');
+  node.className = 'toast';
+  node.id = id;
+  node.setAttribute('role', 'status');
+  node.textContent = text;
+  targetRegion.appendChild(node);
+
+  window.setTimeout(() => {
+    node.remove();
+  }, Math.max(400, Number(duration) || TOAST_DEFAULT_MS));
+}
+
+function resolveConfirm(ok) {
+  if (confirmResolver) {
+    const fn = confirmResolver;
+    confirmResolver = null;
+    fn(Boolean(ok));
+  }
+}
+
+function showConfirm(message, {
+  title = 'Confirm action',
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+} = {}) {
+  if (!els.confirmDialog) return Promise.resolve(false);
+
+  if (els.confirmTitle) els.confirmTitle.textContent = title;
+  if (els.confirmMessage) els.confirmMessage.textContent = String(message || '');
+  if (els.confirmAccept) els.confirmAccept.textContent = confirmLabel;
+  if (els.confirmCancel) els.confirmCancel.textContent = cancelLabel;
+
+  if (els.confirmDialog.open) {
+    els.confirmDialog.close();
+  }
+
+  return new Promise((resolve) => {
+    confirmResolver = resolve;
+    els.confirmDialog.showModal();
+  });
+}
+
+function mountCharacterPanelIntoDialog() {
+  if (!els.createDialogBody || !els.panelCharacter) return;
+  if (els.panelCharacter.parentElement !== els.createDialogBody) {
+    els.createDialogBody.appendChild(els.panelCharacter);
+  }
+}
+
+function restoreCharacterPanelToHost() {
+  if (!els.panelCharacterHost || !els.panelCharacter) return;
+  if (els.panelCharacter.parentElement !== els.panelCharacterHost) {
+    els.panelCharacterHost.appendChild(els.panelCharacter);
+  }
+}
+
+function openCreateDialog() {
+  if (!els.createDialog) return;
+  mountCharacterPanelIntoDialog();
+  if (!els.createDialog.open) {
+    els.createDialog.showModal();
+  }
+}
+
+function closeCreateDialog() {
+  if (els.createDialog?.open) {
+    els.createDialog.close();
+  }
+  restoreCharacterPanelToHost();
 }
 
 function applyTheme(theme, { save = true } = {}) {
@@ -853,20 +948,21 @@ function viewFromHash() {
 
 function setCreateStep(step) {
   const s = step === 'playbook' ? 'playbook' : 'details';
-  document.body.dataset.createStep = s;
+  if (els.createDialog) {
+    els.createDialog.dataset.createStep = s;
+  }
 }
 
 function setView(view, { updateHash = true, replace = true, render = true } = {}) {
   const v = view === 'create' || view === 'play' || view === 'gm' ? view : 'home';
   document.body.dataset.view = v;
 
-  if (v !== 'create') {
-    delete document.body.dataset.createStep;
+  if (v === 'create') {
+    const s = els.createDialog?.dataset?.createStep;
+    if (s !== 'playbook' && s !== 'details') setCreateStep('details');
+    openCreateDialog();
   } else {
-    const s = document.body.dataset.createStep;
-    if (s !== 'playbook' && s !== 'details') {
-      setCreateStep('details');
-    }
+    closeCreateDialog();
   }
 
   if (updateHash) {
@@ -1590,7 +1686,7 @@ function shiftLabel(upKey, downKey) {
   renderPreRoll();
 
   if (capped) {
-    window.alert('Label capped. You must mark a Condition.');
+    showToast('Label capped. You must mark a Condition.');
   }
 }
 
@@ -2250,7 +2346,7 @@ function renderPlaybookEdgeArea() {
         renderPlaybookEdgeArea();
 
         if (before + 1 !== state.labels[k]) {
-          window.alert('Label capped. You must mark a Condition.');
+          showToast('Label capped. You must mark a Condition.');
         }
       });
 
@@ -2321,7 +2417,7 @@ function renderPlaybookEdgeArea() {
         renderPreRoll();
         renderPlaybookEdgeArea();
       } catch (e) {
-        window.alert(`Could not import partner: ${e?.message || 'unknown error'}`);
+        showToast(`Could not import partner: ${e?.message || 'unknown error'}`);
       }
     });
 
@@ -2355,7 +2451,7 @@ function renderPlaybookEdgeArea() {
       apply.textContent = 'Apply Joined Shift';
       apply.addEventListener('click', () => {
         if (up.value === down.value) {
-          window.alert('Choose different labels for up/down.');
+          showToast('Choose different labels for up/down.');
           return;
         }
         shiftLabel(up.value, down.value);
@@ -2432,7 +2528,7 @@ function renderPlaybookEdgeArea() {
     const maybeClearCondition = () => {
       const marked = Object.entries(state.conditions).filter(([, v]) => Boolean(v));
       if (marked.length === 0) {
-        window.alert('No conditions are currently marked.');
+        showToast('No conditions are currently marked.');
         return;
       }
       const names = marked.map(([k]) => (gameData?.system?.conditions?.[k]?.name ?? k));
@@ -2456,13 +2552,13 @@ function renderPlaybookEdgeArea() {
       if (state.beacon.strikeReward === 'clear_condition') {
         maybeClearCondition();
       } else if (state.beacon.strikeReward === 'potential') {
-        window.alert('Drive struck out. Reminder: mark potential.');
+        showToast('Drive struck out. Reminder: mark potential.');
       } else {
-        window.alert('Drive struck out. Reminder: take Influence over someone involved.');
+        showToast('Drive struck out. Reminder: take Influence over someone involved.');
       }
 
       if ((state.beacon.struckDriveIds || []).length >= total) {
-        window.alert('All Beacon drives are struck out. Change playbooks, retire from the life, or become a paragon of the city.');
+        showToast('All Beacon drives are struck out. Change playbooks, retire from the life, or become a paragon of the city.');
       }
     };
 
@@ -3182,7 +3278,7 @@ function renderPlaybookEdgeArea() {
         const nowSelected = next.filter((x) => Boolean(x?.checked)).length;
         if (cb.checked && nowSelected >= 4) {
           cb.checked = false;
-          window.alert('Choose up to four flares.');
+          showToast('Choose up to four flares.');
           return;
         }
 
@@ -3250,7 +3346,7 @@ function renderPlaybookEdgeArea() {
         const nowSelected = next.filter(Boolean).length;
         if (cb.checked && nowSelected >= 2) {
           cb.checked = false;
-          window.alert('Choose exactly two resources.');
+          showToast('Choose exactly two resources.');
           return;
         }
         next[i] = cb.checked;
@@ -3442,7 +3538,7 @@ function renderPlaybookEdgeArea() {
           renderPlaybookEdgeArea();
 
           if (was < 4 && value === 4) {
-            window.alert('Respect track filled. Reminder: the first time you reach 4 Respect on an individual, take an advancement.');
+            showToast('Respect track filled. Reminder: the first time you reach 4 Respect on an individual, take an advancement.');
           }
         });
         trackRow.appendChild(cb);
@@ -4416,6 +4512,41 @@ function renderAll() {
 }
 
 function wireEvents() {
+  if (els.confirmAccept) {
+    els.confirmAccept.addEventListener('click', () => {
+      resolveConfirm(true);
+      els.confirmDialog?.close();
+    });
+  }
+
+  if (els.confirmCancel) {
+    els.confirmCancel.addEventListener('click', () => {
+      resolveConfirm(false);
+      els.confirmDialog?.close();
+    });
+  }
+
+  if (els.confirmDialog) {
+    els.confirmDialog.addEventListener('cancel', () => {
+      resolveConfirm(false);
+    });
+    els.confirmDialog.addEventListener('close', () => {
+      resolveConfirm(false);
+    });
+  }
+
+  if (els.createDialog) {
+    els.createDialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      setView('home');
+    });
+    els.createDialog.addEventListener('close', () => {
+      if (document.body.dataset.view === 'create') {
+        setView('home');
+      }
+    });
+  }
+
   if (els.themeToggle) {
     els.themeToggle.addEventListener('click', () => {
       const currentTheme = document.body.dataset.theme === 'light' ? 'light' : 'dark';
@@ -4431,7 +4562,7 @@ function wireEvents() {
       if (msg) {
         setView('create');
         setCreateStep('details');
-        window.alert(msg);
+        showToast(msg);
         return;
       }
       setView('play');
@@ -4439,8 +4570,11 @@ function wireEvents() {
   }
 
   if (els.homeCreateNew) {
-    els.homeCreateNew.addEventListener('click', () => {
-      const ok = window.confirm('Create a new character? This will overwrite the autosaved character in this browser.');
+    els.homeCreateNew.addEventListener('click', async () => {
+      const ok = await showConfirm('Create a new character? This will overwrite the autosaved character in this browser.', {
+        title: 'Create new character?',
+        confirmLabel: 'Create',
+      });
       if (!ok) return;
       resetCharacterState();
       setView('create');
@@ -4465,7 +4599,7 @@ function wireEvents() {
         setCreateStep('details');
       } catch (e) {
         setStatus('Load failed.');
-        window.alert(`Could not load character: ${e?.message || 'unknown error'}`);
+        showToast(`Could not load character: ${e?.message || 'unknown error'}`);
       }
     });
   }
@@ -4478,7 +4612,7 @@ function wireEvents() {
     els.createNext.addEventListener('click', () => {
       if (!gameData) return;
       if (!state.playbook) {
-        window.alert('Choose a playbook first.');
+        showToast('Choose a playbook first.');
         return;
       }
       setCreateStep('details');
@@ -4503,7 +4637,7 @@ function wireEvents() {
       if (!gameData) return;
       const msg = validateCreation();
       if (msg) {
-        window.alert(msg);
+        showToast(msg);
         return;
       }
       setView('play');
@@ -4664,7 +4798,7 @@ function wireEvents() {
     const d1 = Number(els.manualDie1.value);
     const d2 = Number(els.manualDie2.value);
     if (!Number.isInteger(d1) || d1 < 1 || d1 > 6 || !Number.isInteger(d2) || d2 < 1 || d2 > 6) {
-      window.alert('Enter valid die values (1–6) for both dice.');
+      showToast('Enter valid die values (1–6) for both dice.');
       return;
     }
     const v = d1 + d2;

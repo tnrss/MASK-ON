@@ -87,6 +87,7 @@
     <section id="viewApp" class="view" aria-label="Character">
       <main class="layout" id="layout" role="main">
       <!-- LEFT: Character Sheet -->
+      <div id="panelCharacterHost">
       <section class="panel" id="panelCharacter" aria-label="Character sheet">
         <div class="panelHeader">
           <h2>Character Sheet</h2>
@@ -257,6 +258,7 @@
           </div>
         </div>
       </section>
+      </div>
 
       <div
         class="splitter"
@@ -370,6 +372,27 @@
 
     <button class="btn secondary rulesToggleFloating" id="openRules" type="button" hidden>Open Rules</button>
     </section>
+
+    <dialog id="createDialog" class="appDialog" aria-labelledby="createDialogTitle">
+      <div class="dialogShell">
+        <h2 id="createDialogTitle" class="srOnly">Character Creation</h2>
+        <div id="dialogToastRegion" class="dialogToastRegion" aria-live="polite" aria-atomic="true"></div>
+        <div id="createDialogBody"></div>
+      </div>
+    </dialog>
+
+    <dialog id="confirmDialog" class="appDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+      <div class="confirmCard">
+        <h2 id="confirmTitle">Confirm action</h2>
+        <p id="confirmMessage"></p>
+        <div class="confirmActions">
+          <button class="btn secondary" id="confirmCancel" type="button">Cancel</button>
+          <button class="btn primary" id="confirmAccept" type="button">Confirm</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="toastRegion" class="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
     <script type="module" src="app.js"></script>
   </body>
