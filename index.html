@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MASK-ON</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="appHeader">
+      <div class="appTitle">
+        <div class="logo">MASK-ON</div>
+        <div class="subtitle">Smart Character Sheet & Roll Calculator (local)</div>
+      </div>
+      <div class="appStatus" id="appStatus" aria-live="polite"></div>
+    </header>
+
+    <!-- HOME VIEW -->
+    <section id="viewHome" class="view" aria-label="Home">
+      <div class="homeGrid">
+        <div class="homeCard">
+          <h2>Start</h2>
+          <div class="homeActions">
+            <button class="btn primary" id="homeContinue" type="button">Continue</button>
+            <button class="btn" id="homeCreateNew" type="button">Create New Character</button>
+            <label class="btn secondary" for="homeImportCharacter">Load Character (.json)</label>
+            <input id="homeImportCharacter" type="file" accept="application/json,.json" hidden />
+          </div>
+          <div class="hint">Runs locally. Characters autosave in this browser.</div>
+        </div>
+
+        <div class="homeCard">
+          <h2>Rules PDFs</h2>
+          <ul class="linkList">
+            <li><a href="rules/Masks-Basic-Moves.pdf" target="_blank" rel="noopener" aria-label="Masks: Basic Moves PDF, opens in a new tab">Masks: Basic Moves</a></li>
+            <li><a href="rules/Masks-GM-Sheets.pdf" target="_blank" rel="noopener" aria-label="Masks: GM Sheets PDF, opens in a new tab">Masks: GM Sheets</a></li>
+          </ul>
+        </div>
+
+        <div class="homeCard">
+          <h2>Playbooks PDFs</h2>
+          <ul class="linkList">
+            <li><a href="playbooks/Masks-Playbooks.pdf" target="_blank" rel="noopener" aria-label="Masks: Playbooks PDF, opens in a new tab">Masks: Playbooks</a></li>
+            <li><a href="playbooks/Masks_HCHC_Playbooks.pdf" target="_blank" rel="noopener" aria-label="Halcyon City Herald Collection playbooks PDF, opens in a new tab">Halcyon City Herald Collection: Playbooks</a></li>
+            <li><a href="playbooks/MASKS_unbound_playbooks_10-17-18.pdf" target="_blank" rel="noopener" aria-label="Unbound playbooks PDF, opens in a new tab">Unbound: Playbooks</a></li>
+            <li><a href="playbooks/MASKS_AEGIS_Playbooks_Brain_042618.pdf" target="_blank" rel="noopener" aria-label="A.E.G.I.S. Brain playbook PDF, opens in a new tab">A.E.G.I.S.: The Brain</a></li>
+            <li><a href="playbooks/MASKS_AEGIS_Playbooks_Soldier_042618.pdf" target="_blank" rel="noopener" aria-label="A.E.G.I.S. Soldier playbook PDF, opens in a new tab">A.E.G.I.S.: The Soldier</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- APP VIEWS (Create/Review + Play share the same layout) -->
+    <section id="viewApp" class="view" aria-label="Character">
+      <main class="layout" id="layout" role="main">
+      <!-- LEFT: Character Sheet -->
+      <section class="panel" id="panelCharacter" aria-label="Character sheet">
+        <div class="panelHeader">
+          <h2>Character Sheet</h2>
+          <div class="viewActions">
+            <button class="btn secondary" id="navHome" type="button">Home</button>
+            <button class="btn" id="changePlaybook" type="button">Change Playbook</button>
+            <button class="btn primary" id="createNext" type="button">Next</button>
+            <button class="btn" id="editCharacter" type="button">Edit Character</button>
+            <button class="btn primary" id="startPlaying" type="button">Start Playing</button>
+          </div>
+        </div>
+
+        <div class="createPlaybookOnly setupOnly">
+          <div class="section">
+            <h3>Step 1: Choose Playbook</h3>
+            <label class="field">
+              <span>Playbook</span>
+              <select id="playbook"></select>
+            </label>
+            <div class="hint">Next: fill in your character details and playbook choices.</div>
+          </div>
+        </div>
+
+        <div class="createDetailsOnly">
+          <div class="fieldGrid">
+            <label class="field">
+              <span>Character Name</span>
+              <input id="characterName" type="text" autocomplete="off" />
+            </label>
+
+            <label class="field">
+              <span>Hero Name</span>
+              <input id="heroName" type="text" autocomplete="off" />
+            </label>
+
+            <label class="field">
+              <span>Real Name</span>
+              <input id="realName" type="text" autocomplete="off" />
+            </label>
+
+            <div class="field setupOnly">
+              <span>Playbook</span>
+              <div class="staticValue" id="playbookCreateDisplay"></div>
+            </div>
+
+            <div class="field playOnly">
+              <span>Playbook</span>
+              <div class="staticValue" id="playbookDisplay"></div>
+            </div>
+          </div>
+
+          <div class="section">
+            <h3>Labels</h3>
+            <div class="labels" id="labels"></div>
+            <div class="hint">Labels are capped from -2 to +3.</div>
+          </div>
+
+          <div class="section">
+            <h3>Shift Labels</h3>
+            <div class="shiftRow">
+              <label class="field small">
+                <span>Up</span>
+                <select id="shiftUp"></select>
+              </label>
+              <label class="field small">
+                <span>Down</span>
+                <select id="shiftDown"></select>
+              </label>
+              <button class="btn" id="applyShift" type="button">Apply Shift</button>
+            </div>
+            <div class="hint">If a shift would go past the cap, the label stays capped and you must mark a condition.</div>
+          </div>
+
+          <div class="section">
+            <h3>Conditions</h3>
+            <div class="conditions" id="conditions"></div>
+          </div>
+
+          <div class="section">
+            <h3>Playbook Edge Cases</h3>
+            <div id="playbookEdgeArea" class="edgeArea">
+              <div class="muted">Select a playbook to see custom trackers.</div>
+            </div>
+          </div>
+
+          <div class="section setupOnly">
+            <h3>Selected Playbook Moves</h3>
+            <div id="playbookMoves" class="movesChecklist"></div>
+            <div class="hint">Only selected roll-type moves appear in the Action Selector.</div>
+          </div>
+
+          <div class="section">
+            <h3>Look & Abilities</h3>
+            <label class="field">
+              <span>Look</span>
+              <textarea id="look" rows="3" placeholder="Describe your look..."></textarea>
+            </label>
+            <label class="field">
+              <span>Abilities</span>
+              <textarea id="abilities" rows="3" placeholder="List abilities (one per line)..."></textarea>
+            </label>
+            <div id="abilitiesSuggestedHint" class="hint">Suggested abilities appear here when you choose a playbook.</div>
+          </div>
+
+          <div class="section">
+            <h3>Backstory</h3>
+            <label class="field">
+              <span id="backstoryLabel1">Question 1</span>
+              <textarea id="backstory1" rows="2" placeholder="Your answer..."></textarea>
+            </label>
+            <label class="field">
+              <span id="backstoryLabel2">Question 2</span>
+              <textarea id="backstory2" rows="2" placeholder="Your answer..."></textarea>
+            </label>
+            <label class="field">
+              <span id="backstoryLabel3">Question 3</span>
+              <textarea id="backstory3" rows="2" placeholder="Your answer..."></textarea>
+            </label>
+            <label class="field">
+              <span id="backstoryLabel4">Question 4</span>
+              <textarea id="backstory4" rows="2" placeholder="Your answer..."></textarea>
+            </label>
+            <label class="field">
+              <span id="backstoryLabel5">Question 5</span>
+              <textarea id="backstory5" rows="2" placeholder="Your answer..."></textarea>
+            </label>
+          </div>
+
+          <div class="section">
+            <h3>Team, Relationships, Influence</h3>
+            <label class="field">
+              <span id="teamHistoryLabel">When our team first came together...</span>
+              <textarea id="teamHistory" rows="3" placeholder="Team history..."></textarea>
+            </label>
+            <label class="field">
+              <span>Relationships</span>
+              <textarea id="relationships" rows="3" placeholder="Relationships (one per line)..."></textarea>
+              <div id="relationshipsPromptHint" class="hint promptHint"></div>
+            </label>
+            <label class="field">
+              <span>Influence</span>
+              <textarea id="influence" rows="3" placeholder="Who has Influence over you / notes..."></textarea>
+              <div id="influencePromptHint" class="hint promptHint"></div>
+            </label>
+          </div>
+
+          <div class="section">
+            <h3>Potential</h3>
+            <div id="potentialTrack" class="movesChecklist"></div>
+            <div class="hint" id="potentialHint"></div>
+          </div>
+
+          <div class="section">
+            <h3>Advancements</h3>
+            <div id="advancements" class="movesChecklist"></div>
+          </div>
+
+          <div class="section">
+            <h3>Notes</h3>
+            <textarea id="notes" rows="4" placeholder="Notes..."></textarea>
+          </div>
+
+          <div class="footerRow">
+            <button class="btn" id="exportCharacter" type="button">Export Character (.json)</button>
+          </div>
+        </div>
+      </section>
+
+      <div
+        class="splitter"
+        id="splitterLC"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize character sheet and action engine"
+        aria-describedby="splitterHint"
+        tabindex="0"
+      ></div>
+      <div id="splitterHint" class="srOnly">Use arrow keys or drag to resize the character sheet and action engine panels.</div>
+
+      <!-- CENTER: Action Engine -->
+      <section class="panel" id="panelAction" aria-label="Action engine">
+        <h2>Action Engine</h2>
+
+        <div class="section">
+          <div class="toggleRow">
+            <div class="toggleLabel">Dice Mode</div>
+            <div class="toggle">
+              <label>
+                <input type="radio" name="diceMode" value="manual" />
+                Manual Physical Dice
+              </label>
+              <label>
+                <input type="radio" name="diceMode" value="virtual" />
+                Virtual App Dice
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <label class="field">
+            <span>Action</span>
+            <select id="actionSelector"></select>
+          </label>
+
+          <div class="preRoll" id="preRoll">
+            <div class="muted">Select an action to see the math.</div>
+          </div>
+
+          <div class="modifiers">
+            <label class="field small">
+              <span>Forward Mod (consumed)</span>
+              <input id="forward" type="number" step="1" value="0" />
+            </label>
+            <label class="field small">
+              <span>Ongoing Mod</span>
+              <input id="ongoingMod" type="number" step="1" />
+            </label>
+            <label class="field small">
+              <span>Team Pool</span>
+              <input id="teamPool" type="number" min="0" step="1" />
+            </label>
+            <label class="field small">
+              <span>Spend 1 Team (+1)</span>
+              <input id="spendTeam" type="checkbox" />
+            </label>
+            <label class="field small" id="teamSpendPlus2Row" hidden>
+              <span>Spend Team (+2)</span>
+              <input id="teamSpendPlus2" type="checkbox" />
+            </label>
+            <label class="field small" id="bullHeartOngoingRow" hidden>
+              <span>Bull’s Heart (+1)</span>
+              <input id="bullHeartOngoing" type="checkbox" />
+            </label>
+            <label class="field small">
+              <span>Other Mod</span>
+              <input id="otherMod" type="number" step="1" />
+            </label>
+          </div>
+
+          <div class="rollArea">
+            <div id="overrideArea" class="overrideArea" hidden></div>
+
+            <div id="virtualRoll" class="rollBox" hidden>
+              <button class="btn primary" id="rollVirtual" type="button">ROLL 2d6</button>
+            </div>
+            <div id="manualRoll" class="rollBox" hidden>
+              <label class="field">
+                <span>Die 1</span>
+                <input id="manualDie1" type="number" min="1" max="6" step="1" />
+              </label>
+              <label class="field">
+                <span>Die 2</span>
+                <input id="manualDie2" type="number" min="1" max="6" step="1" />
+              </label>
+              <button class="btn primary" id="rollManual" type="button">Calculate Result</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <h3>Resolution</h3>
+          <div class="resolution" id="resolution">
+            <div class="muted">No roll yet.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Rules Reference -->
+      <section class="panel rulesPanel" id="panelRules" aria-label="Rules reference">
+        <div class="panelHeader">
+          <h2>Rules Reference</h2>
+          <button class="btn secondary" id="toggleRules" type="button">Close</button>
+        </div>
+        <div id="rulesReference" class="rules"></div>
+      </section>
+    </main>
+
+    <button class="btn secondary rulesToggleFloating" id="openRules" type="button" hidden>Open Rules</button>
+    </section>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

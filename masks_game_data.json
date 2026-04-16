@@ -1,0 +1,965 @@
+{
+  "system": {
+    "conditions": {
+      "angry": {
+        "name": "Angry",
+        "penalty_moves": ["comfort_or_support", "pierce_the_mask"],
+        "penalty_value": -2
+      },
+      "afraid": {
+        "name": "Afraid",
+        "penalty_moves": ["directly_engage_a_threat", "unleash_your_powers"],
+        "penalty_value": -2
+      },
+      "guilty": {
+        "name": "Guilty",
+        "penalty_moves": ["provoke_someone", "assess_the_situation"],
+        "penalty_value": -2
+      },
+      "hopeless": {
+        "name": "Hopeless",
+        "penalty_moves": ["unleash_your_powers"],
+        "penalty_value": -2
+      },
+      "insecure": {
+        "name": "Insecure",
+        "penalty_moves": ["defend_someone", "reject_influence"],
+        "penalty_value": -2
+      }
+    }
+  },
+  "basic_moves": {
+    "directly_engage_a_threat": {
+      "name": "Directly Engage a Threat",
+      "label": "danger",
+      "description": "When you directly engage a threat, roll + Danger.",
+      "results": {
+        "10+": "Strong Hit: You trade blows with them, and pick two: \n- resist or avoid their blows \n- take something from them \n- create an opportunity for your allies \n- impress, surprise, or frighten the opposition",
+        "7-9": "Weak Hit: You trade blows with them, and pick one.",
+        "6-": "Miss: Things go wrong. The GM makes a hard move."
+      }
+    },
+    "unleash_your_powers": {
+      "name": "Unleash Your Powers",
+      "label": "freak",
+      "description": "When you unleash your powers to overcome an obstacle, reshape your environment, or extend your senses, roll + Freak.",
+      "results": {
+        "10+": "Strong Hit: You do it. The GM will tell you how the effect is unstable or temporary.",
+        "7-9": "Weak Hit: You do it, but the GM will tell you how the effect is unstable or temporary, PLUS you must mark a condition or the GM makes a hard move.",
+        "6-": "Miss: Your powers lash out, fail, or cause collateral damage. The GM makes a hard move."
+      }
+    },
+    "comfort_or_support": {
+      "name": "Comfort or Support",
+      "label": "mundane",
+      "description": "When you comfort or support someone, roll + Mundane.",
+      "results": {
+        "10+": "Strong Hit: They hear you. They mark potential, clear a condition, or shift Labels if they open up to you. PLUS, you can also add a Team to the pool or clear a condition yourself.",
+        "7-9": "Weak Hit: They hear you. They mark potential, clear a condition, or shift Labels if they open up to you.",
+        "6-": "Miss: You say the wrong thing or make it worse. The GM makes a hard move."
+      }
+    },
+    "pierce_the_mask": {
+      "name": "Pierce the Mask",
+      "label": "mundane",
+      "description": "When you pierce someone’s mask to see the person beneath, roll + Mundane.",
+      "results": {
+        "10+": "Strong Hit: Ask three questions. \n- what are you really planning? \n- what do you want me to do? \n- what do you intend to do? \n- how could I get your character to ___? \n- how could I gain Influence over you?",
+        "7-9": "Weak Hit: Ask one question from the list.",
+        "6-": "Miss: They catch you prying or hide themselves entirely. The GM makes a hard move."
+      }
+    },
+    "defend_someone": {
+      "name": "Defend Someone",
+      "label": "savior",
+      "description": "When you defend someone or something from an immediate threat, roll + Savior.",
+      "results": {
+        "10+": "Strong Hit (vs NPC): You keep them safe and choose one: \n- add a Team to the pool \n- take Influence over someone you protect \n- clear a condition. \n(vs PC): Give them -2 to their roll.",
+        "7-9": "Weak Hit (vs NPC): You keep them safe, but it costs you: expose yourself to danger or escalate the situation. \n(vs PC): You give them -2, but expose yourself to cost, retribution, or judgment.",
+        "6-": "Miss: You fail to protect them or make things worse. The GM makes a hard move."
+      }
+    },
+    "assess_the_situation": {
+      "name": "Assess the Situation",
+      "label": "superior",
+      "description": "When you assess the situation, roll + Superior. Take +1 while acting on the answers.",
+      "results": {
+        "10+": "Strong Hit: Ask two questions. \n- what here can I use to ________? \n- what here is the biggest threat? \n- what here is in the greatest danger? \n- who here is most vulnerable to me? \n- how could we best end this quickly?",
+        "7-9": "Weak Hit: Ask one question from the list.",
+        "6-": "Miss: You misread the situation or stumble into a trap. The GM makes a hard move."
+      }
+    },
+    "provoke_someone": {
+      "name": "Provoke Someone",
+      "label": "superior",
+      "description": "When you provoke someone susceptible to your words, say what you’re trying to get them to do and roll + Superior.",
+      "results": {
+        "10+": "Strong Hit (vs NPC): They rise to the bait and do what you want, or give you a golden opportunity. \n(vs PC): Both options apply: if they do it, add a Team; if they don't, they mark a condition.",
+        "7-9": "Weak Hit (vs NPC): They do what you want, but there’s a catch, pushback, or cost. \n(vs PC): Choose one: if they do it, add a Team to the pool OR if they don't do it, they mark a condition.",
+        "6-": "Miss: They call your bluff or turn it around on you. The GM makes a hard move."
+      }
+    }
+  },
+  "adult_moves": {
+    "wield_your_powers": {
+      "name": "Wield Your Powers",
+      "label": "freak",
+      "description": "When you wield your powers with precision or grace, roll + Freak.",
+      "results": {
+        "10+": "Strong Hit: Choose two: \n- take hold of something vulnerable to you \n- create something useful from your environment \n- neutralize an opponent or threat, at least for now.",
+        "7-9": "Weak Hit: Choose one from the list.",
+        "6-": "Miss: Your powers slip your control. The GM makes a hard move."
+      }
+    },
+    "overwhelm_a_vulnerable_foe": {
+      "name": "Overwhelm a Vulnerable Foe",
+      "label": "danger",
+      "description": "When you overwhelm a vulnerable foe, roll + Danger.",
+      "results": {
+        "10+": "Strong Hit: The fight's over. They're done. Choose one: \n- you take a powerful blow in turn \n- you hurt your foe more than you intended \n- you cause serious collateral damage.",
+        "7-9": "Weak Hit: The fight's over, but choose two from the list.",
+        "6-": "Miss: They weren't as vulnerable as you thought. The GM makes a hard move."
+      }
+    },
+    "persuade_with_best_interests": {
+      "name": "Persuade with Best Interests",
+      "label": "superior",
+      "description": "When you persuade someone with their best interests, roll + Superior.",
+      "results": {
+        "10+": "Strong Hit (vs NPC): They buy it and act accordingly. (vs PC): They can mark potential or shift Labels if they do what you want, AND you take Influence over them.",
+        "7-9": "Weak Hit (vs NPC): They need concrete assurance right now. (vs PC): They can mark potential or shift Labels if they do what you want.",
+        "6-": "Miss: They completely reject your reasoning. The GM makes a hard move."
+      }
+    },
+    "empathize": {
+      "name": "Empathize",
+      "label": "mundane",
+      "description": "When you openly empathize with someone, roll + Mundane.",
+      "results": {
+        "10+": "Strong Hit: They must reveal a vulnerability or mark a condition. You also take Influence over them.",
+        "7-9": "Weak Hit: They must reveal a vulnerability or mark a condition.",
+        "6-": "Miss: Your empathy feels hollow or invasive. The GM makes a hard move."
+      }
+    },
+    "stand_up_for_something": {
+      "name": "Stand Up For Something",
+      "label": "savior",
+      "description": "When you stand up for something, roll + Savior.",
+      "results": {
+        "10+": "Strong Hit: Choose two: \n- listeners can't keep doing what they're doing \n- listeners can't flee without addressing you \n- listeners can't attack you without losing ground/status.",
+        "7-9": "Weak Hit: Choose one from the list.",
+        "6-": "Miss: Your stand falls flat or makes you a target. The GM makes a hard move."
+      }
+    }
+  },
+  "playbooks": {
+    "the_beacon": {
+      "name": "The Beacon",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": -1, "freak": -1, "savior": 2, "superior": 0, "mundane": 2, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "straight_up_creepin",
+          "name": "Straight. Up. Creepin'.",
+          "label": "freak",
+          "type": "modifier",
+          "description": "When you roll to pierce the mask of someone whose life you've been secretly studying, roll + Freak instead of + Mundane."
+        },
+        {
+          "id": "no_filter",
+          "name": "No filter",
+          "label": "none",
+          "type": "passive",
+          "description": "When you successfully comfort or support someone, you both clear a condition. On a miss, they mark a condition but you still clear one."
+        },
+        {
+          "id": "suck_it_up",
+          "name": "Suck it up",
+          "label": "savior",
+          "type": "roll",
+          "description": "When you take a powerful physical blow, roll + Savior.",
+          "results": {
+            "10+": "You survive the hit and can immediately act to Defend Someone or Directly Engage the Threat as if you rolled a 10+.",
+            "7-9": "You survive, but must mark two conditions.",
+            "6-": "You are knocked out, incapacitated, or worse."
+          }
+        },
+        {
+          "id": "wont_let_you_down",
+          "name": "Won't let you down",
+          "label": "none",
+          "type": "passive",
+          "description": "When you help a teammate, you can spend 2 Team from the pool to add +2 to their roll."
+        },
+        {
+          "id": "strike_a_blow",
+          "name": "Strike a blow",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you directly engage a threat, you can roll + Savior instead of + Danger."
+        },
+        {
+          "id": "cmon_lucky",
+          "name": "C'mon, Lucky",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you comfort or support someone, you may roll + Savior instead of + Mundane."
+        }
+      ]
+    },
+    "the_bull": {
+      "name": "The Bull",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": 2, "freak": 1, "savior": -1, "superior": 1, "mundane": -1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "in_a_china_shop",
+          "name": "In a china shop",
+          "label": "none",
+          "type": "passive",
+          "description": "When you directly engage a threat, you can cause significant collateral damage to your environment to choose an additional option, even on a miss."
+        },
+        {
+          "id": "defender",
+          "name": "Defender",
+          "label": "danger",
+          "type": "modifier",
+          "description": "When you leap to defend a friend or loved one in battle, roll + Danger instead of + Savior to defend them."
+        },
+        {
+          "id": "smash",
+          "name": "Smash",
+          "label": "danger",
+          "type": "roll",
+          "description": "When you smash your way through scenery to get to or away from something, roll + Danger.",
+          "results": {
+            "10+": "The world breaks before you, and you get what you want.",
+            "7-9": "Choose one: mark a condition, leave something behind, or take something with you.",
+            "6-": "You smash through, but leave devastation in your wake or wind up somewhere worse."
+          }
+        },
+        {
+          "id": "there_when_it_matters",
+          "name": "There when it matters",
+          "label": "none",
+          "type": "passive",
+          "description": "When you defend someone, on a hit you can hold 1 instead of choosing one from the list. Spend your hold when they are in danger later to arrive on the scene ready to help."
+        },
+        {
+          "id": "thick_and_thin_bones",
+          "name": "Thick and thin bones",
+          "label": "none",
+          "type": "passive",
+          "description": "When you take a powerful physical blow, you may choose to either mark a condition or take a -1 forward."
+        },
+        {
+          "id": "youve_got_a_head_for_this",
+          "name": "You've got a head for this",
+          "label": "none",
+          "type": "passive",
+          "description": "When you assess the situation, you can always ask 'Who here is most vulnerable to me?', even on a miss."
+        }
+      ]
+    },
+    "the_delinquent": {
+      "name": "The Delinquent",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": 0, "freak": 0, "savior": -1, "superior": 2, "mundane": 1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "criminal_mind",
+          "name": "Criminal mind",
+          "label": "none",
+          "type": "passive",
+          "description": "When you assess the situation, you can always ask 'What here is useful to me?' or 'What here is the biggest threat?', even on a miss."
+        },
+        {
+          "id": "troublemaker",
+          "name": "Troublemaker",
+          "label": "none",
+          "type": "passive",
+          "description": "When you help a teammate through destructive, criminal, or rule-breaking actions, you can give them a +2 instead of a +1 when you spend a Team from the pool."
+        },
+        {
+          "id": "are_you_watching_closely",
+          "name": "Are you watching closely?",
+          "label": "superior",
+          "type": "roll",
+          "description": "When you mislead, distract, or trick someone, roll + Superior.",
+          "results": {
+            "10+": "They are fooled, at least for a moment. You have an opportunity.",
+            "7-9": "They are fooled, but they gain a new advantage or you are exposed.",
+            "6-": "They catch you in the act."
+          }
+        },
+        {
+          "id": "i_dont_care_what_you_think",
+          "name": "I don't care what you think!",
+          "label": "none",
+          "type": "passive",
+          "description": "Whenever you reject others' Influence, add +2 to your roll."
+        },
+        {
+          "id": "trash_talk",
+          "name": "Trash talk",
+          "label": "danger",
+          "type": "modifier",
+          "description": "When you provoke a villain's minion or lackey, roll + Danger instead of + Superior."
+        }
+      ]
+    },
+    "the_doomed": {
+      "name": "The Doomed",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": 1, "freak": 1, "savior": 1, "superior": -1, "mundane": 0, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "black_magic",
+          "name": "Black magic",
+          "label": "none",
+          "type": "passive",
+          "description": "When you use your powers to do something terrifying or overtly magical, tell the GM what you want to do. They will give you 1 to 4 conditions you must meet to do it (e.g., drawing on your Doom track)."
+        },
+        {
+          "id": "dark_visions",
+          "name": "Dark visions",
+          "label": "none",
+          "type": "passive",
+          "description": "When you assess the situation, you can ask 'What is the darkest secret here?' as an extra question, even on a miss."
+        },
+        {
+          "id": "telekinetic_mastery",
+          "name": "Telekinetic mastery",
+          "label": "freak",
+          "type": "modifier",
+          "description": "When you unleash your powers to move a massive object or trap an enemy, roll + Freak."
+        },
+        {
+          "id": "memory_projection",
+          "name": "Memory projection",
+          "label": "mundane",
+          "type": "modifier",
+          "description": "When you pierce the mask by forcibly projecting your memories into someone's mind, roll + Freak instead of + Mundane."
+        },
+        {
+          "id": "portal_creation",
+          "name": "Portal creation",
+          "label": "freak",
+          "type": "roll",
+          "description": "When you unleash your powers to open a portal, roll + Freak.",
+          "results": {
+            "10+": "You open the portal to exactly where you want to go.",
+            "7-9": "You open the portal, but it's unstable or draws unwanted attention.",
+            "6-": "The portal backfires, trapping you or pulling something through."
+          }
+        }
+      ]
+    },
+    "the_janus": {
+      "name": "The Janus",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": 0, "freak": -1, "savior": 0, "superior": 0, "mundane": 3, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "the_mask",
+          "name": "The Mask",
+          "label": "none",
+          "type": "passive",
+          "description": "You wear a mask and hide your real identity. When you change into your costume, clear a condition."
+        },
+        {
+          "id": "mild_mannered",
+          "name": "Mild-mannered",
+          "label": "none",
+          "type": "passive",
+          "description": "When you try to use your civilian identity to deceive, trick, or slip past someone, roll + Mundane instead of Superior."
+        },
+        {
+          "id": "ill_save_you",
+          "name": "I'll save you!",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you defend a civilian who does not know your secret identity, you can roll + Mundane instead of + Savior."
+        },
+        {
+          "id": "game_face",
+          "name": "Game face",
+          "label": "none",
+          "type": "passive",
+          "description": "When you commit yourself to save someone or defeat a villain, mark a condition to take +1 ongoing to all rolls to achieve that goal."
+        },
+        {
+          "id": "wielding_the_shield",
+          "name": "Wielding the shield",
+          "label": "none",
+          "type": "passive",
+          "description": "When you take a powerful blow while defending someone else, you may choose to take a -1 forward instead of marking a condition."
+        }
+      ]
+    },
+    "the_legacy": {
+      "name": "The Legacy",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": -1, "freak": 0, "savior": 2, "superior": 0, "mundane": 1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "words_of_the_past",
+          "name": "Words of the past",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you seek the guidance of a mentor or a member of your legacy, roll + Savior. On a 10+, they give you excellent advice and you take +1 forward to follow it."
+        },
+        {
+          "id": "the_legacy_matters",
+          "name": "The legacy matters",
+          "label": "none",
+          "type": "passive",
+          "description": "When you take Influence over someone from a previous generation of heroes, you can clear a condition."
+        },
+        {
+          "id": "i_know_what_im_doing",
+          "name": "I know what I'm doing",
+          "label": "none",
+          "type": "passive",
+          "description": "When you command a team, roll + Superior. On a 10+, you can spend 1 Team to give everyone a +1 forward."
+        },
+        {
+          "id": "symbols_and_socks",
+          "name": "Symbols and socks",
+          "label": "none",
+          "type": "passive",
+          "description": "When you comfort or support someone by telling them what your legacy means, roll + Savior instead of + Mundane."
+        },
+        {
+          "id": "never_give_up",
+          "name": "Never give up, never surrender",
+          "label": "none",
+          "type": "passive",
+          "description": "When you take a powerful physical blow, you may roll + Savior instead of the normal roll. On a 10+, you take no penalty and immediately strike back."
+        }
+      ]
+    },
+    "the_nova": {
+      "name": "The Nova",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": 1, "freak": 2, "savior": 0, "superior": 0, "mundane": -1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "burn_radically",
+          "name": "Burn",
+          "label": "none",
+          "type": "passive",
+          "description": "When you charge up your powers, roll + Freak. On a hit, hold 3 Burn. On a 7-9, mark a condition. On a miss, hold 2 Burn and mark three conditions."
+        },
+        {
+          "id": "flare",
+          "name": "Flare",
+          "label": "none",
+          "type": "passive",
+          "description": "Spend 1 Burn to clear a condition when you use your powers."
+        },
+        {
+          "id": "move_nova",
+          "name": "Move",
+          "label": "none",
+          "type": "passive",
+          "description": "Spend 1 Burn to move to any place you choose within sight, regardless of obstacles."
+        },
+        {
+          "id": "shield",
+          "name": "Shield",
+          "label": "none",
+          "type": "passive",
+          "description": "Spend 1 Burn to ignore all harm from a single attack or threat."
+        },
+        {
+          "id": "construct",
+          "name": "Construct",
+          "label": "none",
+          "type": "passive",
+          "description": "Spend 1 Burn to create a solid, lasting construct out of your energy."
+        }
+      ]
+    },
+    "the_outsider": {
+      "name": "The Outsider",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": -1, "freak": 1, "savior": 0, "superior": 2, "mundane": 0, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "alien_tech",
+          "name": "Alien tech",
+          "label": "freak",
+          "type": "roll",
+          "description": "When you alter a human device with your alien technology, roll + Freak.",
+          "results": {
+            "10+": "It does exactly what you want, permanently.",
+            "7-9": "It works, but it's unstable or draws unwanted attention.",
+            "6-": "It violently malfunctions."
+          }
+        },
+        {
+          "id": "the_best_of_them",
+          "name": "The best of them",
+          "label": "none",
+          "type": "passive",
+          "description": "When you comfort or support someone by telling them how they exemplify the best of humanity, clear a condition."
+        },
+        {
+          "id": "pitiful_earthlings",
+          "name": "Pitiful earthlings",
+          "label": "superior",
+          "type": "modifier",
+          "description": "When you assess the situation, you can always ask 'What here is the most primitive/vulnerable thing?', even on a miss."
+        },
+        {
+          "id": "not_so_different",
+          "name": "Not so different",
+          "label": "none",
+          "type": "passive",
+          "description": "When you provoke someone by talking about how similar they are to your people, roll + Mundane instead of + Superior."
+        },
+        {
+          "id": "kirby_craft",
+          "name": "Kirby-craft",
+          "label": "none",
+          "type": "passive",
+          "description": "You have a vehicle from your home. When you pilot it to get out of a dangerous situation, roll + Superior."
+        }
+      ]
+    },
+    "the_protege": {
+      "name": "The Protégé",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": -1, "freak": 0, "savior": 1, "superior": 2, "mundane": 0, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "been_reading_the_files",
+          "name": "Been reading the files",
+          "label": "superior",
+          "type": "modifier",
+          "description": "You've read up on the heroes and villains of the city. When you pierce the mask of a known figure, you may roll + Superior instead of + Mundane."
+        },
+        {
+          "id": "heroic_tradition",
+          "name": "Heroic tradition",
+          "label": "none",
+          "type": "passive",
+          "description": "When you give someone advice based on your mentor's teachings, you can give them a +1 forward to act on it."
+        },
+        {
+          "id": "captain",
+          "name": "Captain",
+          "label": "none",
+          "type": "passive",
+          "description": "When you enter battle as a team, add an extra Team to the pool."
+        },
+        {
+          "id": "venting",
+          "name": "Venting",
+          "label": "none",
+          "type": "passive",
+          "description": "When you spend time talking about your mentor's flaws with a teammate, you both clear a condition."
+        },
+        {
+          "id": "be_the_boss",
+          "name": "Be the boss",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you direct a teammate to take a specific action, roll + Savior. On a hit, they take +1 forward to do it."
+        }
+      ]
+    },
+    "the_transformed": {
+      "name": "The Transformed",
+      "source": "Core Rules",
+      "base_labels": {
+        "danger": 1, "freak": 3, "savior": 0, "superior": -1, "mundane": -1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "not_human_enough",
+          "name": "Not human enough",
+          "label": "none",
+          "type": "passive",
+          "description": "When you directly engage a threat in a terrifying fashion, mark a condition to choose an additional option, even on a miss."
+        },
+        {
+          "id": "unstoppable",
+          "name": "Unstoppable",
+          "label": "danger",
+          "type": "roll",
+          "description": "When you smash your way through scenery to get to or away from something, roll + Danger.",
+          "results": {
+            "10+": "The world breaks before you, and you get what you want.",
+            "7-9": "Choose one: mark a condition, leave something behind, or take something with you.",
+            "6-": "You smash through, but leave devastation in your wake or wind up somewhere worse."
+          }
+        },
+        {
+          "id": "coming_for_you",
+          "name": "Coming for you",
+          "label": "none",
+          "type": "passive",
+          "description": "When you mark a condition, take +1 forward against the person you most blame for causing it."
+        },
+        {
+          "id": "wish_i_could_be",
+          "name": "Wish I could be",
+          "label": "freak",
+          "type": "modifier",
+          "description": "When you comfort or support someone, if you tell them what you most envy about them, you can roll + Freak instead of + Mundane."
+        },
+        {
+          "id": "be_the_monster",
+          "name": "Be the monster",
+          "label": "freak",
+          "type": "roll",
+          "description": "When you frighten, intimidate, or cow others with your monstrous form, roll + Freak.",
+          "results": {
+            "10+": "They are thrown off and make themselves vulnerable to you, or they flee. Choose one consequence from the list.",
+            "7-9": "They are thrown off or flee, but choose two consequences: frighten unintended targets, break something, or feel like a monster (mark condition).",
+            "6-": "They react with violence, hatred, and paranoia."
+          }
+        }
+      ]
+    },
+    "the_innocent": {
+      "name": "The Innocent",
+      "base_labels": {
+        "danger": 0, "freak": 0, "savior": 1, "superior": -1, "mundane": 2, "choice_add_one_to_any": true
+      },
+      "playbook_moves": []
+    },
+    "the_joined": {
+      "name": "The Joined",
+      "base_labels": {
+        "danger": 0, "freak": 0, "savior": 0, "superior": 0, "mundane": 0, "special_init": "copy_partner_then_shift"
+      },
+      "playbook_moves": []
+    },
+    "the_newborn": {
+      "name": "The Newborn",
+      "base_labels": {
+        "danger": 1, "freak": 2, "savior": 0, "superior": 1, "mundane": -2, "choice_add_one_to_any": true
+      },
+      "playbook_moves": []
+    },
+    "the_star": {
+      "name": "The Star",
+      "base_labels": {
+        "danger": -1, "freak": 1, "savior": 1, "superior": 2, "mundane": -1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": []
+    },
+    "the_harbinger": {
+      "name": "The Harbinger",
+      "base_labels": {
+        "danger": 0, "freak": 0, "savior": 2, "superior": 1, "mundane": -1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "stick_to_the_mission",
+          "name": "Stick to the mission",
+          "label": "none",
+          "type": "passive",
+          "description": "When you defend someone/something critically important to the future, you may mark a condition to shift one Label down and shift Savior up before the roll; if you do, you cannot choose to clear a condition on Defend."
+        },
+        {
+          "id": "you_havent_learned_you_can_do_that_yet",
+          "name": "You haven’t learned you can do that yet",
+          "label": "none",
+          "type": "passive",
+          "description": "When you tell a teammate about a new trick, you can spend Team to let them use your Superior for certain moves; costs/complications affect you too."
+        },
+        {
+          "id": "tomorrows_golden_promise",
+          "name": "Tomorrow’s golden promise",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you comfort or support someone with tales of their future, you may roll + Savior instead of + Mundane (mark a condition unless you’re confident the stories are true)."
+        },
+        {
+          "id": "i_learned_the_solution_in_grade_school",
+          "name": "I learned the solution in grade school",
+          "label": "superior",
+          "type": "modifier",
+          "description": "When you unleash your powers to extend your senses or overcome an intellectual obstacle, you may roll + Superior instead of + Freak."
+        },
+        {
+          "id": "applied_history",
+          "name": "Applied history",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you pierce the mask of someone you believe will shape the future, roll + Savior instead of + Mundane."
+        },
+        {
+          "id": "twenty_first_century_studies",
+          "name": "21st century studies",
+          "label": "none",
+          "type": "passive",
+          "description": "When you assess the situation, you may always ask “what does the future know about this moment?” even on a miss. Take +1 ongoing to act on the answers."
+        }
+      ]
+    },
+    "the_nomad": {
+      "name": "The Nomad",
+      "base_labels": {
+        "danger": 0, "freak": 2, "savior": -1, "superior": 2, "mundane": -1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "no_good_at_being_a_kid",
+          "name": "No good at being a kid",
+          "label": "none",
+          "type": "passive",
+          "description": "When you clear a condition, you can shift Labels, your choice."
+        },
+        {
+          "id": "the_littlest_space_bandit",
+          "name": "The littlest space bandit",
+          "label": "superior",
+          "type": "modifier",
+          "description": "When you directly engage a threat that underestimates you, roll + Superior instead of + Danger."
+        },
+        {
+          "id": "watched_c_beams_glitter",
+          "name": "Watched C-beams glitter",
+          "label": "freak",
+          "type": "roll",
+          "description": "When you make a claim about a strange situation or phenomenon based on your experience, roll + Freak.",
+          "results": {
+            "10+": "You were right; the GM will tell you what opportunity your knowledge grants to you.",
+            "7-9": "Your claim is incomplete, flawed, or tangential; the GM will tell you how.",
+            "6-": "Your experiences are incomplete; the GM will tell you what mistake your flawed understanding leads you to make."
+          }
+        },
+        {
+          "id": "out_of_this_world",
+          "name": "Out of this world",
+          "label": "freak",
+          "type": "roll",
+          "description": "When you plug into the cosmic aether and tune out of this world, roll + Freak.",
+          "results": {
+            "10+": "You come to a new, interesting insight about your current problems and situation; the GM will tell you what. You can also shift your own Labels to match your new understanding.",
+            "7-9": "You come to a new, interesting insight about your current problems and situation; the GM will tell you what.",
+            "6-": "You realize something dangerous or terrible; the GM will tell you what, and shift your Labels according to how it makes you feel."
+          }
+        },
+        {
+          "id": "i_hate_calling_the_cavalry",
+          "name": "I hate calling the cavalry",
+          "label": "superior",
+          "type": "roll",
+          "description": "When you call the allies you made beyond this world to ask them for help, mark a condition and roll + Superior.",
+          "results": {
+            "10+": "Someone shows up to lend you a hand.",
+            "7-9": "Someone shows up, but they’re dragging their own problems.",
+            "6-": "Your call reaches someone you wish it hadn’t."
+          }
+        },
+        {
+          "id": "sharpened_eyes",
+          "name": "Sharpened eyes",
+          "label": "none",
+          "type": "passive",
+          "description": "When you assess the situation, you may always ask: What’s my best way out/way in/way past? What here would be handy to grab? Who here is susceptible to my words? Even on a miss."
+        }
+      ]
+    },
+    "the_scion": {
+      "name": "The Scion",
+      "base_labels": {
+        "danger": 1, "freak": 0, "savior": 1, "superior": 0, "mundane": 0, "choice_add_one_to_any": true
+      },
+      "playbook_moves": []
+    },
+    "the_reformed": {
+      "name": "The Reformed",
+      "source": "Halcyon City Herald Collection",
+      "base_labels": {
+        "danger": 2, "freak": 1, "savior": -1, "superior": 0, "mundane": 0, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "what_the_hell_hero",
+          "name": "What the hell, hero",
+          "label": "danger",
+          "type": "roll",
+          "description": "When you call out an injustice that a hero has perpetrated, roll + Danger.",
+          "results": {
+            "10+": "You take Influence over them, and choose two: \n- You get them to admit their wrongdoing \n- You win over an onlooker; take Influence over them \n- You don't turn their attention and anger onto yourself.",
+            "7-9": "You take Influence over them, and choose one.",
+            "6-": "They dismiss you. Mark a condition, and the GM shifts your Danger up and Savior down."
+          }
+        },
+        {
+          "id": "wrong_side_of_the_tracks",
+          "name": "Wrong side of the tracks",
+          "label": "none",
+          "type": "passive",
+          "description": "You always get to ask an additional question when you pierce the mask of a villain, even on a miss."
+        },
+        {
+          "id": "not_so_different",
+          "name": "Not so different",
+          "label": "danger",
+          "type": "modifier",
+          "description": "When you provoke someone to criminal or villainous action, you can use Danger instead of Superior."
+        },
+        {
+          "id": "dark_past",
+          "name": "Dark past",
+          "label": "none",
+          "type": "narrative_choice",
+          "description": "When you confess to a serious crime you committed as a villain while in the presence of someone involved, shift Danger up and any other Label down, say what you did, and choose one: \n- No one was hurt badly by the crime. \n- You aren't in legal danger from the crime. \n- You aren't being actively pursued for extralegal retribution."
+        },
+        {
+          "id": "blowing_off_steam",
+          "name": "Blowing off steam",
+          "label": "none",
+          "type": "passive",
+          "description": "When you commit a misdemeanor or small 'victimless' crime, you may clear a condition of your choice."
+        },
+        {
+          "id": "do_me_a_favor",
+          "name": "Do me a favor",
+          "label": "mundane",
+          "type": "roll",
+          "description": "When you go to an ordinary civilian you know for a favor, roll + Mundane.",
+          "results": {
+            "10+": "They do it for you, no questions asked.",
+            "7-9": "They do it for you, but they need a favor in return or it draws unwanted attention.",
+            "6-": "They completely refuse and might alert the authorities."
+          }
+        }
+      ]
+    },
+    "the_brain": {
+      "name": "The Brain",
+      "source": "A.E.G.I.S. Playbooks",
+      "base_labels": {
+        "danger": 0, "freak": 0, "savior": 1, "superior": 2, "mundane": -1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "logical_angle",
+          "name": "Logical angle",
+          "label": "superior",
+          "type": "modifier",
+          "description": "When you comfort or support someone by rationally pointing out their mistakes so they can do better next time, roll + Superior instead of + Mundane. If they do not open up to you, mark a condition."
+        },
+        {
+          "id": "tactical_genius",
+          "name": "Tactical genius",
+          "label": "savior",
+          "type": "roll",
+          "description": "When you point out the obvious flaw in a known foe’s plan, roll + Savior.",
+          "results": {
+            "10+": "You’re right, and another teammate (your choice) can take advantage; they get +1 ongoing to act on your information.",
+            "7-9": "Pick one: \n- You missed something important. \n- You look like a showoff (they take Influence, you lose it). \n- You make your teammates feel like pawns (they mark a condition).",
+            "6-": "Your plan falls apart catastrophically."
+          }
+        },
+        {
+          "id": "always_prepared",
+          "name": "Always prepared",
+          "label": "none",
+          "type": "passive",
+          "description": "When you use a gadget you specifically brought for this situation, clear a condition."
+        },
+        {
+          "id": "above_the_fray",
+          "name": "Above the fray",
+          "label": "superior",
+          "type": "modifier",
+          "description": "When you directly engage a threat from a safe distance using a gadget or invention, roll + Superior instead of + Danger."
+        },
+        {
+          "id": "experimental_tech",
+          "name": "Experimental tech",
+          "label": "freak",
+          "type": "roll",
+          "description": "When you unleash your powers using an untested, highly experimental device, roll + Freak.",
+          "results": {
+            "10+": "It works perfectly and does exactly what you hoped.",
+            "7-9": "It works, but causes a massive complication or breaks permanently.",
+            "6-": "It explodes or turns against you."
+          }
+        }
+      ]
+    },
+    "the_soldier": {
+      "name": "The Soldier",
+      "source": "A.E.G.I.S. Playbooks",
+      "base_labels": {
+        "danger": -1, "freak": 0, "savior": 2, "superior": 1, "mundane": 0, "soldier": 1, "choice_add_one_to_any": true
+      },
+      "playbook_moves": [
+        {
+          "id": "invoke_authority",
+          "name": "Invoke Authority",
+          "label": "soldier",
+          "type": "roll",
+          "description": "When you invoke your authority over civilians, Halcyon City personnel, or A.E.G.I.S. staff, roll + Soldier.",
+          "results": {
+            "10+": "Your words carry weight. They do what you say.",
+            "7-9": "Someone will push back against your instructions or orders... sooner rather than later.",
+            "6-": "Your attempts to control the situation create an opportunity for your enemies within A.E.G.I.S. to act against you."
+          }
+        },
+        {
+          "id": "ask_for_resources",
+          "name": "Ask for Resources",
+          "label": "soldier",
+          "type": "roll",
+          "description": "When you ask A.E.G.I.S. for additional resources, equipment, or information during a mission, roll + Soldier.",
+          "results": {
+            "10+": "They resupply you as best they can. The resources are highly classified or experimental; take +1 ongoing to deploying them.",
+            "7-9": "They resupply you as best they can.",
+            "6-": "A.E.G.I.S. denies your request or sends you something heavily compromised."
+          }
+        },
+        {
+          "id": "i_can_do_this_all_day",
+          "name": "I can do this all day",
+          "label": "none",
+          "type": "passive",
+          "description": "When something causes you to remove yourself from a fight, you can shift Savior down (and another Label up) instead. If shifting Savior down would move it below -2, you have to leave the fight."
+        },
+        {
+          "id": "it_kinda_feels_personal",
+          "name": "It kinda feels personal",
+          "label": "none",
+          "type": "passive",
+          "description": "When you discover that someone has misled you or betrayed your cause, mark a condition to take +1 ongoing against them until they are brought to justice."
+        },
+        {
+          "id": "mission_first",
+          "name": "Mission first",
+          "label": "none",
+          "type": "passive",
+          "description": "When you secure a valuable resource by defeating a powerful foe, you can shift your Savior up and any other Label down. If you avoided collateral damage, clear a condition as well."
+        }
+      ]
+    }
+  }
+}
