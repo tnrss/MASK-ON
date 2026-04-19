@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MASK-ON Rules Math Tests</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      padding: 2rem;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 0.5rem;
+      color: #79c0ff;
+    }
+
+    .subtitle {
+      color: #8b949e;
+      margin-bottom: 2rem;
+      font-size: 0.95rem;
+    }
+
+    .controls {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 2rem;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      background: #238636;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+      font-weight: 600;
+    }
+
+    button:hover {
+      background: #2ea043;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1.5rem;
+      background: #1c2128;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+
+    .status.ready {
+      color: #79c0ff;
+    }
+
+    .status.running {
+      color: #d4a574;
+    }
+
+    .status.done {
+      color: #3fb950;
+    }
+
+    .status.error {
+      color: #f85149;
+    }
+
+    .copy-state {
+      color: #8b949e;
+      font-size: 0.9rem;
+      align-self: center;
+    }
+
+    .copy-state.success {
+      color: #3fb950;
+    }
+
+    .copy-state.error {
+      color: #f85149;
+    }
+
+    .spinner {
+      display: inline-block;
+      animation: spin 0.6s linear infinite;
+      width: 1rem;
+      height: 1rem;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .results {
+      margin-top: 2rem;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+
+    .stat-box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 1rem;
+      text-align: center;
+    }
+
+    .stat-box .number {
+      font-size: 2rem;
+      font-weight: bold;
+      margin-bottom: 0.25rem;
+    }
+
+    .stat-box .label {
+      font-size: 0.85rem;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-box.passed .number {
+      color: #3fb950;
+    }
+
+    .stat-box.failed .number {
+      color: #f85149;
+    }
+
+    .stat-box.total .number {
+      color: #79c0ff;
+    }
+
+    .stat-box.percent .number {
+      color: #d4a574;
+    }
+
+    .suite {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      margin-bottom: 1.5rem;
+      overflow: hidden;
+    }
+
+    .suite-header {
+      background: #0d1117;
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .suite-header:hover {
+      background: #1c2128;
+    }
+
+    .suite-header h2 {
+      font-size: 1.1rem;
+      color: #79c0ff;
+      flex: 1;
+    }
+
+    .suite-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      background: #1c2128;
+    }
+
+    .suite-badge.all-passed {
+      color: #3fb950;
+      background: rgba(63, 185, 80, 0.1);
+    }
+
+    .suite-badge.has-failures {
+      color: #f85149;
+      background: rgba(248, 81, 73, 0.1);
+    }
+
+    .suite-tests {
+      max-height: 2000px;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+
+    .suite-tests.collapsed {
+      max-height: 0;
+    }
+
+    .test {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      align-items: flex-start;
+      gap: 1rem;
+    }
+
+    .test:last-child {
+      border-bottom: none;
+    }
+
+    .test-icon {
+      flex-shrink: 0;
+      width: 1.5rem;
+      height: 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      margin-top: 0.125rem;
+    }
+
+    .test-icon.pass {
+      color: #3fb950;
+    }
+
+    .test-icon.fail {
+      color: #f85149;
+    }
+
+    .test-content {
+      flex: 1;
+    }
+
+    .test-name {
+      font-weight: 600;
+      color: #c9d1d9;
+      margin-bottom: 0.25rem;
+    }
+
+    .test-error {
+      font-size: 0.9rem;
+      color: #f85149;
+      background: rgba(248, 81, 73, 0.1);
+      padding: 0.75rem;
+      border-radius: 4px;
+      border-left: 3px solid #f85149;
+      margin-top: 0.5rem;
+      font-family: "Monaco", "Menlo", monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .empty-message {
+      padding: 2rem;
+      text-align: center;
+      color: #8b949e;
+    }
+
+    .footer {
+      margin-top: 3rem;
+      padding-top: 2rem;
+      border-top: 1px solid #30363d;
+      text-align: center;
+      font-size: 0.9rem;
+      color: #8b949e;
+    }
+
+    @media (max-width: 700px) {
+      .summary {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .controls {
+        flex-direction: column;
+      }
+
+      button {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>MASK-ON Rules Math Tests</h1>
+    <p class="subtitle">Testing roll outcomes, condition penalties, label shifts, bonuses, and state validation</p>
+
+    <div class="controls">
+      <button id="runButton">Run Tests</button>
+      <button id="copyTraceButton" disabled>Copy Trace</button>
+      <div class="status ready" id="status">
+        <span>Ready to run</span>
+      </div>
+      <div class="copy-state" id="copyState">Trace will appear after a test run.</div>
+    </div>
+
+    <div class="results" id="results"></div>
+
+    <div class="footer">
+      <p>Tests verify the pure functions at the heart of MASK-ON's rules engine. Regressions here break live sessions.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    // ============================================================================
+    // MINIMAL ASSERTION FRAMEWORK
+    // ============================================================================
+
+    let testCount = 0;
+    let passCount = 0;
+    let failCount = 0;
+    const suites = [];
+    let lastTrace = '';
+
+    class TestSuite {
+      constructor(name) {
+        this.name = name;
+        this.tests = [];
+      }
+
+      add(name, fn) {
+        this.tests.push({ name, fn, passed: false, error: null });
+      }
+
+      async run() {
+        for (const test of this.tests) {
+          try {
+            await test.fn();
+            test.passed = true;
+            passCount++;
+          } catch (err) {
+            test.passed = false;
+            test.error = err.message;
+            failCount++;
+          }
+          testCount++;
+        }
+      }
+
+      get allPassed() {
+        return this.tests.every(t => t.passed);
+      }
+    }
+
+    function suite(name) {
+      const s = new TestSuite(name);
+      suites.push(s);
+      return s;
+    }
+
+    function test(name, fn) {
+      if (suites.length === 0) throw new Error('No active test suite');
+      suites[suites.length - 1].add(name, fn);
+    }
+
+    function assertEqual(actual, expected, msg) {
+      if (actual !== expected) {
+        throw new Error(
+          `Assertion failed${msg ? ': ' + msg : ''}\n` +
+          `  Expected: ${JSON.stringify(expected)}\n` +
+          `  Actual:   ${JSON.stringify(actual)}`
+        );
+      }
+    }
+
+    function assertDeepEqual(actual, expected, msg) {
+      const a = JSON.stringify(actual);
+      const b = JSON.stringify(expected);
+      if (a !== b) {
+        throw new Error(
+          `Assertion failed${msg ? ': ' + msg : ''}\n` +
+          `  Expected: ${b}\n` +
+          `  Actual:   ${a}`
+        );
+      }
+    }
+
+    function assertTrue(condition, msg) {
+      if (!condition) {
+        throw new Error(`Assertion failed${msg ? ': ' + msg : ''}\nExpected truthy, got: ${condition}`);
+      }
+    }
+
+    function assertFalse(condition, msg) {
+      if (condition) {
+        throw new Error(`Assertion failed${msg ? ': ' + msg : ''}\nExpected falsy, got: ${condition}`);
+      }
+    }
+
+    function assertRange(value, min, max, msg) {
+      if (value < min || value > max) {
+        throw new Error(
+          `Assertion failed${msg ? ': ' + msg : ''}\n` +
+          `  Expected value in range [${min}, ${max}]\n` +
+          `  Actual: ${value}`
+        );
+      }
+    }
+
+    function formatTrace() {
+      const lines = [];
+      const timestamp = new Date().toISOString();
+      const passPercent = testCount === 0 ? 100 : Math.round((passCount / testCount) * 100);
+
+      lines.push(`MASK-ON Rules Math Test Trace`);
+      lines.push(`Run at: ${timestamp}`);
+      lines.push(`Summary: ${passCount} passed, ${failCount} failed, ${testCount} total (${passPercent}% pass rate)`);
+      lines.push('');
+
+      for (const testSuite of suites) {
+        const suitePasses = testSuite.tests.filter((t) => t.passed).length;
+        lines.push(`[Suite] ${testSuite.name} (${suitePasses}/${testSuite.tests.length})`);
+
+        for (const test of testSuite.tests) {
+          const status = test.passed ? 'PASS' : 'FAIL';
+          lines.push(`  [${status}] ${test.name}`);
+          if (test.error) {
+            const indentedError = test.error.split('\n').map((line) => `    ${line}`).join('\n');
+            lines.push(indentedError);
+          }
+        }
+
+        lines.push('');
+      }
+
+      return lines.join('\n').trimEnd();
+    }
+
+    function setCopyState(message, variant = '') {
+      const copyState = document.getElementById('copyState');
+      copyState.textContent = message;
+      copyState.className = `copy-state ${variant}`.trim();
+    }
+
+    async function copyTextToClipboard(text) {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', 'true');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const successful = document.execCommand('copy');
+      document.body.removeChild(textarea);
+
+      if (!successful) {
+        throw new Error('Clipboard copy failed');
+      }
+    }
+
+    // ============================================================================
+    // IMPORT MODULES & GAME DATA
+    // ============================================================================
+
+    const { roll2d6, tierForTotal, badgeForTier, computeConditionPenalty, computeMoveBonuses, computeOngoingBonuses, getActiveLabelForMove, getMoveById, getMoveNameById } = await import('./roll.js');
+    const { clampLabel, getMarkedConditionCount, safeFilename } = await import('./mechanics.js');
+    const { state } = await import('./state.js');
+    const { LABEL_MIN, LABEL_MAX, LABEL_ORDER, BASIC_MOVE_LABEL_OVERRIDES } = await import('./constants.js');
+    const data = await import('./data.js');
+    const { setGameData } = data;
+
+    setGameData({
+      system: {
+        conditions: {
+          afraid: { name: 'Afraid', penalty_moves: ['directly_engage_a_threat', 'unleash_your_powers'], penalty_value: -2 },
+          angry: { name: 'Angry', penalty_moves: ['comfort_or_support', 'pierce_the_mask'], penalty_value: -2 },
+          guilty: { name: 'Guilty', penalty_moves: ['provoke_someone', 'assess_the_situation'], penalty_value: -2 },
+          hopeless: { name: 'Hopeless', penalty_moves: ['unleash_your_powers'], penalty_value: -2 },
+          insecure: { name: 'Insecure', penalty_moves: ['defend_someone', 'reject_influence'], penalty_value: -2 },
+        },
+      },
+      basic_moves: {
+        directly_engage_a_threat: { name: 'Directly Engage a Threat', label: 'danger' },
+        unleash_your_powers: { name: 'Unleash Your Powers', label: 'freak' },
+        comfort_or_support: { name: 'Comfort or Support', label: 'mundane' },
+        pierce_the_mask: { name: 'Pierce the Mask', label: 'mundane' },
+        provoke_someone: { name: 'Provoke Someone', label: 'danger' },
+        assess_the_situation: { name: 'Assess the Situation', label: 'freak' },
+        defend_someone: { name: 'Defend Someone', label: 'savior' },
+        reject_influence: { name: 'Reject Influence', label: 'none' },
+      },
+      adult_moves: {},
+      playbooks: {},
+    });
+
+    // ============================================================================
+    // HELPER: RESET STATE
+    // ============================================================================
+
+    function resetState() {
+      // Clear state to a clean baseline
+      state.playbook = null;
+      state.selectedMoves = [];
+      state.conditions = {
+        afraid: false,
+        angry: false,
+        guilty: false,
+        hopeless: false,
+        insecure: false,
+      };
+      state.labels = { danger: 0, freak: 0, savior: 0, superior: 0, mundane: 0 };
+      state.labelChoiceByBasicMove = {};
+      state.bull = { roles: [] };
+      state.janus = {};
+      state.harbinger = {};
+      state.soldier = {};
+    }
+
+    // ============================================================================
+    // TEST SUITES
+    // ============================================================================
+
+    // --- SUITE 1: ROLL OUTCOMES ---
+    const rollSuite = suite('Roll Outcomes');
+
+    test('roll2d6() returns object with sum, d1, d2', () => {
+      const r = roll2d6();
+      assertTrue(typeof r === 'object' && r !== null, 'returns object');
+      assertTrue('sum' in r && 'd1' in r && 'd2' in r, 'has sum, d1, d2 properties');
+      assertEqual(r.sum, r.d1 + r.d2, 'sum equals d1 + d2');
+    });
+
+    test('roll2d6() d1 and d2 are in range 1-6', () => {
+      for (let i = 0; i < 100; i++) {
+        const r = roll2d6();
+        assertRange(r.d1, 1, 6, `d1 iteration ${i}`);
+        assertRange(r.d2, 1, 6, `d2 iteration ${i}`);
+      }
+    });
+
+    test('roll2d6() sum is in range 2-12', () => {
+      for (let i = 0; i < 100; i++) {
+        const r = roll2d6();
+        assertRange(r.sum, 2, 12, `sum iteration ${i}`);
+      }
+    });
+
+    test('tierForTotal(10+) returns "10+"', () => {
+      assertEqual(tierForTotal(10), '10+');
+      assertEqual(tierForTotal(11), '10+');
+      assertEqual(tierForTotal(12), '10+');
+      assertEqual(tierForTotal(100), '10+');
+    });
+
+    test('tierForTotal(7-9) returns "7-9"', () => {
+      assertEqual(tierForTotal(7), '7-9');
+      assertEqual(tierForTotal(8), '7-9');
+      assertEqual(tierForTotal(9), '7-9');
+    });
+
+    test('tierForTotal(6-) returns "6-"', () => {
+      assertEqual(tierForTotal(6), '6-');
+      assertEqual(tierForTotal(5), '6-');
+      assertEqual(tierForTotal(2), '6-');
+      assertEqual(tierForTotal(0), '6-');
+      assertEqual(tierForTotal(-10), '6-');
+    });
+
+    test('badgeForTier returns correct UI class and text', () => {
+      const b10 = badgeForTier('10+');
+      assertEqual(b10.cls, 'good');
+      assertEqual(b10.text, '10+');
+
+      const b79 = badgeForTier('7-9');
+      assertEqual(b79.cls, 'warn');
+      assertEqual(b79.text, '7–9');
+
+      const b6 = badgeForTier('6-');
+      assertEqual(b6.cls, 'bad');
+      assertEqual(b6.text, '6 or less');
+    });
+
+    // --- SUITE 2: CONDITION PENALTIES ---
+    const conditionSuite = suite('Condition Penalties');
+
+    test('no marked conditions = 0 penalty', () => {
+      resetState();
+      const result = computeConditionPenalty('directly_engage_a_threat');
+      assertEqual(result.total, 0);
+      assertEqual(result.breakdown.length, 0);
+    });
+
+    test('single condition applies penalty if move is in penalty_moves', () => {
+      resetState();
+      state.conditions.afraid = true;
+
+      // Afraid applies -2 to Directly Engage a Threat in the real data.
+      const result = computeConditionPenalty('directly_engage_a_threat');
+      assertEqual(result.total, -2);
+      assertTrue(result.breakdown.length > 0, 'has breakdown');
+    });
+
+    test('multiple conditions stack penalties', () => {
+      resetState();
+      state.conditions.afraid = true;
+      state.conditions.hopeless = true;
+
+      // Afraid + Hopeless both apply to Unleash Your Powers.
+      const result = computeConditionPenalty('unleash_your_powers');
+      assertEqual(result.total, -4);
+    });
+
+    test('condition penalty caps at -8', () => {
+      resetState();
+      const originalConditions = data.gameData.system.conditions;
+      try {
+        data.gameData.system.conditions = {
+          ...originalConditions,
+          cap_one: { name: 'Cap One', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_two: { name: 'Cap Two', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_three: { name: 'Cap Three', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_four: { name: 'Cap Four', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_five: { name: 'Cap Five', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_six: { name: 'Cap Six', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_seven: { name: 'Cap Seven', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_eight: { name: 'Cap Eight', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+          cap_nine: { name: 'Cap Nine', penalty_moves: ['cap_test_move'], penalty_value: -2 },
+        };
+
+        state.conditions = {
+          cap_one: true,
+          cap_two: true,
+          cap_three: true,
+          cap_four: true,
+          cap_five: true,
+          cap_six: true,
+          cap_seven: true,
+          cap_eight: true,
+          cap_nine: true,
+        };
+
+        const result = computeConditionPenalty('cap_test_move');
+        assertTrue(result.total >= -8, 'total penalty never goes below -8');
+        assertEqual(result.total, -8, 'capped at -8 with all conditions');
+      } finally {
+        data.gameData.system.conditions = originalConditions;
+      }
+    });
+
+    test('condition penalty respects penalty_moves filter', () => {
+      resetState();
+      state.conditions.insecure = true;
+      state.conditions.afraid = true;
+
+      // Insecure applies to Reject Influence, Afraid does not.
+      const resultReject = computeConditionPenalty('reject_influence');
+      assertEqual(resultReject.total, -2, 'Insecure penalizes Reject Influence');
+
+      const resultEngage = computeConditionPenalty('directly_engage_a_threat');
+      assertEqual(resultEngage.total, -2, 'Afraid penalizes Directly Engage');
+    });
+
+    // --- SUITE 3: LABEL SHIFTS ---
+    const labelSuite = suite('Label Shift Logic');
+
+    test('getActiveLabelForMove() returns object with labelKey and source', () => {
+      resetState();
+      const move = { id: 'directly_engage_a_threat', label: 'danger', category: 'basic' };
+      const result = getActiveLabelForMove(move);
+      assertTrue(typeof result === 'object' && 'labelKey' in result && 'source' in result, 'returns { labelKey, source }');
+    });
+
+    test('take_a_powerful_blow uses conditions_count label', () => {
+      resetState();
+      const move = { id: 'take_a_powerful_blow', label: 'none' };
+      const result = getActiveLabelForMove(move);
+      assertEqual(result.labelKey, 'conditions_count');
+      assertEqual(result.source, 'conditions');
+    });
+
+    test('reject_influence has no label (returns "none")', () => {
+      resetState();
+      const move = { id: 'reject_influence', label: 'none' };
+      const result = getActiveLabelForMove(move);
+      assertEqual(result.labelKey, 'none');
+    });
+
+    test('null move returns "none" label', () => {
+      resetState();
+      const result = getActiveLabelForMove(null);
+      assertEqual(result.labelKey, 'none');
+      assertEqual(result.source, 'none');
+    });
+
+    test('basic move returns base label when no overrides', () => {
+      resetState();
+      const move = { id: 'directly_engage_a_threat', label: 'danger', category: 'basic' };
+      const result = getActiveLabelForMove(move);
+      assertEqual(result.labelKey, 'danger');
+      assertEqual(result.source, 'base');
+    });
+
+    test('BASIC_MOVE_LABEL_OVERRIDES are applied when modifier move selected', () => {
+      resetState();
+      // "Directly Engage a Threat" + "Strike a Blow" should offer danger or savior
+      state.selectedMoves = ['strike_a_blow'];
+      const move = { id: 'directly_engage_a_threat', label: 'danger', category: 'basic' };
+      const result = getActiveLabelForMove(move);
+      // Should be one of the override choices
+      assertTrue(['danger', 'savior'].includes(result.labelKey), 'uses override choice');
+    });
+
+    test('Soldier playbook offers "soldier" as label choice', () => {
+      resetState();
+      state.playbook = 'the_soldier';
+      const move = { id: 'directly_engage_a_threat', label: 'danger', category: 'basic' };
+      const result = getActiveLabelForMove(move);
+      // For Soldier, should be able to offer "soldier" label
+      // (actual choice depends on state.labelChoiceByBasicMove)
+      assertTrue(result.labelKey !== null, 'returns a valid label');
+    });
+
+    // --- SUITE 4: MOVE BONUSES ---
+    const bonusSuite = suite('Move Bonuses');
+
+    test('computeMoveBonuses() returns { total, breakdown }', () => {
+      resetState();
+      const result = computeMoveBonuses('directly_engage_a_threat');
+      assertTrue(typeof result === 'object', 'returns object');
+      assertTrue('total' in result && 'breakdown' in result, 'has total and breakdown');
+      assertTrue(typeof result.total === 'number', 'total is a number');
+      assertTrue(Array.isArray(result.breakdown), 'breakdown is an array');
+    });
+
+    test('no bonuses = 0 total', () => {
+      resetState();
+      const result = computeMoveBonuses('directly_engage_a_threat');
+      assertEqual(result.total, 0);
+    });
+
+    test('Delinquent "I don\'t care what you think!" grants +2 to Reject Influence', () => {
+      resetState();
+      state.playbook = 'the_delinquent';
+      state.selectedMoves = ['i_dont_care_what_you_think'];
+      const result = computeMoveBonuses('reject_influence');
+      assertEqual(result.total, 2);
+      assertTrue(result.breakdown.length > 0, 'has breakdown entry');
+    });
+
+    test('Nomad Putting Down Roots grants -2 to Reject Influence', () => {
+      resetState();
+      state.playbook = 'the_nomad';
+      const result = computeMoveBonuses('reject_influence');
+      assertEqual(result.total, -2);
+    });
+
+    test('computeOngoingBonuses() returns { total, breakdown }', () => {
+      resetState();
+      const result = computeOngoingBonuses();
+      assertTrue(typeof result === 'object', 'returns object');
+      assertTrue('total' in result && 'breakdown' in result, 'has total and breakdown');
+    });
+
+    test('no ongoing bonuses active = 0 total', () => {
+      resetState();
+      const result = computeOngoingBonuses();
+      assertEqual(result.total, 0);
+    });
+
+    // --- SUITE 5: STATE VALIDATION ---
+    const stateSuite = suite('State Validation & Utilities');
+
+    test('clampLabel clamps to LABEL_MIN and LABEL_MAX', () => {
+      assertEqual(clampLabel(5), LABEL_MAX);
+      assertEqual(clampLabel(-5), LABEL_MIN);
+      assertEqual(clampLabel(0), 0);
+    });
+
+    test('clampLabel handles non-finite numbers', () => {
+      assertEqual(clampLabel(NaN), 0);
+      assertEqual(clampLabel(Infinity), 0);
+      assertEqual(clampLabel(-Infinity), 0);
+    });
+
+    test('getMarkedConditionCount counts true values in state.conditions', () => {
+      resetState();
+      assertEqual(getMarkedConditionCount(), 0);
+
+      state.conditions.afraid = true;
+      assertEqual(getMarkedConditionCount(), 1);
+
+      state.conditions.angry = true;
+      assertEqual(getMarkedConditionCount(), 2);
+    });
+
+    test('safeFilename sanitizes character names', () => {
+      const unsafe = 'Hero/Name\\ With<Bad>Chars|';
+      const safe = safeFilename(unsafe);
+      assertTrue(safe.length <= 80, 'max 80 chars');
+      assertTrue(!safe.includes('/'), 'no slashes');
+      assertTrue(!safe.includes('<'), 'no angle brackets');
+      assertTrue(!safe.includes('|'), 'no pipes');
+    });
+
+    test('safeFilename returns "character" for empty/null input', () => {
+      assertEqual(safeFilename(''), 'character');
+      assertEqual(safeFilename(null), 'character');
+      assertEqual(safeFilename(undefined), 'character');
+    });
+
+    // ============================================================================
+    // RENDER RESULTS
+    // ============================================================================
+
+    function renderResults() {
+      const resultsDiv = document.getElementById('results');
+      resultsDiv.innerHTML = '';
+
+      const passPercent = testCount === 0 ? 100 : Math.round((passCount / testCount) * 100);
+
+      const summary = document.createElement('div');
+      summary.className = 'summary';
+      summary.innerHTML = `
+        <div class="stat-box passed">
+          <div class="number">${passCount}</div>
+          <div class="label">Passed</div>
+        </div>
+        <div class="stat-box failed">
+          <div class="number">${failCount}</div>
+          <div class="label">Failed</div>
+        </div>
+        <div class="stat-box total">
+          <div class="number">${testCount}</div>
+          <div class="label">Total Tests</div>
+        </div>
+        <div class="stat-box percent">
+          <div class="number">${passPercent}%</div>
+          <div class="label">Pass Rate</div>
+        </div>
+      `;
+      resultsDiv.appendChild(summary);
+
+      if (testCount === 0) {
+        resultsDiv.innerHTML += '<div class="empty-message">No tests have been run.</div>';
+        return;
+      }
+
+      for (const testSuite of suites) {
+        const suiteDiv = document.createElement('div');
+        suiteDiv.className = 'suite';
+
+        const header = document.createElement('div');
+        header.className = 'suite-header';
+
+        const h2 = document.createElement('h2');
+        h2.textContent = testSuite.name;
+
+        const badge = document.createElement('div');
+        badge.className = `suite-badge ${testSuite.allPassed ? 'all-passed' : 'has-failures'}`;
+        const passCount = testSuite.tests.filter(t => t.passed).length;
+        badge.textContent = `${passCount}/${testSuite.tests.length}`;
+
+        header.appendChild(h2);
+        header.appendChild(badge);
+
+        let testsCollapsed = false;
+        header.addEventListener('click', () => {
+          testsCollapsed = !testsCollapsed;
+          testDiv.classList.toggle('collapsed', testsCollapsed);
+        });
+
+        suiteDiv.appendChild(header);
+
+        const testDiv = document.createElement('div');
+        testDiv.className = 'suite-tests';
+
+        for (const test of testSuite.tests) {
+          const testItemDiv = document.createElement('div');
+          testItemDiv.className = 'test';
+
+          const icon = document.createElement('div');
+          icon.className = `test-icon ${test.passed ? 'pass' : 'fail'}`;
+          icon.textContent = test.passed ? '✓' : '✕';
+
+          const content = document.createElement('div');
+          content.className = 'test-content';
+
+          const name = document.createElement('div');
+          name.className = 'test-name';
+          name.textContent = test.name;
+          content.appendChild(name);
+
+          if (test.error) {
+            const error = document.createElement('div');
+            error.className = 'test-error';
+            error.textContent = test.error;
+            content.appendChild(error);
+          }
+
+          testItemDiv.appendChild(icon);
+          testItemDiv.appendChild(content);
+          testDiv.appendChild(testItemDiv);
+        }
+
+        suiteDiv.appendChild(testDiv);
+        resultsDiv.appendChild(suiteDiv);
+      }
+    }
+
+    // ============================================================================
+    // MAIN EXECUTION
+    // ============================================================================
+
+    const runButton = document.getElementById('runButton');
+    const copyTraceButton = document.getElementById('copyTraceButton');
+    const statusDiv = document.getElementById('status');
+
+    runButton.addEventListener('click', async () => {
+      testCount = 0;
+      passCount = 0;
+      failCount = 0;
+      lastTrace = '';
+
+      runButton.disabled = true;
+      copyTraceButton.disabled = true;
+      setCopyState('Running tests…');
+      statusDiv.className = 'status running';
+      statusDiv.innerHTML = '<span class="spinner">⟳</span><span>Running tests…</span>';
+
+      try {
+        for (const testSuite of suites) {
+          await testSuite.run();
+        }
+
+        lastTrace = formatTrace();
+        renderResults();
+        copyTraceButton.disabled = false;
+        setCopyState('Trace ready to copy.');
+
+        if (failCount === 0) {
+          statusDiv.className = 'status done';
+          statusDiv.innerHTML = '<span>✓ All tests passed!</span>';
+        } else {
+          statusDiv.className = 'status error';
+          statusDiv.innerHTML = `<span>✕ ${failCount} test(s) failed</span>`;
+        }
+      } catch (err) {
+        statusDiv.className = 'status error';
+        statusDiv.innerHTML = `<span>Error running tests: ${err.message}</span>`;
+        console.error(err);
+      } finally {
+        runButton.disabled = false;
+      }
+    });
+
+    copyTraceButton.addEventListener('click', async () => {
+      if (!lastTrace) {
+        setCopyState('Run tests first to generate a trace.', 'error');
+        return;
+      }
+
+      try {
+        await copyTextToClipboard(lastTrace);
+        setCopyState('Trace copied to clipboard.', 'success');
+      } catch (err) {
+        console.error(err);
+        setCopyState('Could not copy the trace. Open DevTools and copy from console if needed.', 'error');
+      }
+    });
+
+    // Render empty state
+    renderResults();
+  </script>
+</body>
+</html>

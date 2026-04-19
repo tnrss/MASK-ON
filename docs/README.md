@@ -8,6 +8,7 @@ This folder keeps planning and maintenance docs out of the app root.
 
 ## Current docs
 
+- architecture.md: one-page index for the architecture set.
 - architecture-overview.md: module boundaries and runtime layer responsibilities.
 - state-lifecycle.md: state load, normalization, mutation, persistence, import/export.
 - roll-resolution.md: roll calculation order, modifiers, and outcome tiers.

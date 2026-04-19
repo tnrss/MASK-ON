@@ -1,7 +1,7 @@
 import {
   STORAGE_KEY,
   STATE_SCHEMA_VERSION,
-  LABEL_MIN, LABEL_MAX, LABEL_ORDER,
+  LABEL_ORDER,
   POTENTIAL_BOXES,
   GM_VILLAIN_GENERATIONS,
   GM_VILLAIN_CONDITION_ORDER,
@@ -19,17 +19,7 @@ import {
   PROTEGE_RESOURCES,
   SCION_RESPECT_ROLES,
 } from './constants.js';
-
-// --- Local helpers (not exported; clampLabel and isPlainObject go in mechanics.js,
-//     but sanitizeExternalState needs them here) ---
-function clampLabel(n) {
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(LABEL_MIN, Math.min(LABEL_MAX, n));
-}
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
+import { clampLabel, isPlainObject } from './utils.js';
 
 // --- GM entity factories ---
 export function makeGmId(prefix) {
