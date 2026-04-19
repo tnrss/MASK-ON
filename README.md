@@ -57,13 +57,27 @@ Then run with one of the local methods above.
 
 - index.html: app layout and UI structure
 - styles.css: visual theme and component styling
-- app.js: app logic, rendering, and roll engine
+- app.js: app bootstrap, view orchestration, and event wiring
+- constants.js: static rules/constants catalogs
+- data.js: module-owned loaded game data
+- state.js: default state shape and state normalization helpers
+- mechanics.js: shared helper functions
+- roll.js: move lookup and roll computation helpers
+- ui/: modular panel renderers and UI context wiring
+- docs/: architecture and maintenance documentation
 - masks_game_data.json: move and rules data
 - rules/: user-supplied rules PDFs (not redistributed in this repo)
 - playbooks/: user-supplied playbook PDFs (not redistributed in this repo)
 - dice_images/: SVG dice faces
 - Masks Digital Companion Master Document.md: canonical implementation blueprint
-- docs/: archived/reference implementation docs
+
+## Architecture docs
+
+- docs/architecture-overview.md: high-level module ownership and layering
+- docs/state-lifecycle.md: load/mutate/persist/import/export state flow
+- docs/roll-resolution.md: roll and modifier calculation pipeline
+- docs/gm-tools-architecture.md: GM tools state and rendering model
+- docs/README.md: docs index
 
 ## Third-party PDF files
 
