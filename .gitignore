@@ -16,6 +16,6 @@
 __pycache__/
 *.pyc
 
-# User-supplied third-party PDFs (kept local, not committed)
-playbooks/*.pdf
-rules/*.pdf
+# PDFs excluded — add back if repo is private and you own the files
+# playbooks/*.pdf
+# rules/*.pdf
