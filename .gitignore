@@ -19,6 +19,3 @@ __pycache__/
 # User-supplied third-party PDFs (kept local, not committed)
 playbooks/*.pdf
 rules/*.pdf
-
-# Local Firebase environment config
-firebase-env.js
