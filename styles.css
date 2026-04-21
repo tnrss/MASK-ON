@@ -176,6 +176,47 @@ body[data-theme="light"] .driveTitle {
   align-items: center;
 }
 
+.sessionPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(23, 36, 54, 0.92), rgba(13, 22, 34, 0.88));
+  min-width: 280px;
+}
+
+body[data-theme="light"] .sessionPanel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(240, 246, 252, 0.95));
+}
+
+.sessionLine {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sessionStatus {
+  font-weight: 700;
+}
+
+.sessionIdentity {
+  font-family: var(--mono);
+  opacity: 0.9;
+}
+
+.sessionActions {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
 .appHeader {
   display: flex;
   gap: 16px;
@@ -262,6 +303,22 @@ body[data-view="play"] #viewApp { display: block; }
   .homeGrid {
     grid-template-columns: 1fr;
     padding: 0;
+  }
+
+  .headerTools {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .sessionPanel {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .sessionActions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 }
 
@@ -1217,4 +1274,276 @@ body[data-theme="light"] .gmCustomMoveRow textarea {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ─── Party Dashboard ─────────────────────────────────────────── */
+
+.partyHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.partyCodeRow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.partyCodeLabel {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.partyCode {
+  font-size: 22px;
+  font-weight: 700;
+  font-family: var(--mono);
+  color: var(--accent);
+  letter-spacing: 0.1em;
+}
+
+.partyCount {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.partyEmpty {
+  font-size: 14px;
+  color: var(--muted);
+  padding: 16px 0;
+  font-style: italic;
+}
+
+/* Broadcast */
+.gmBroadcastArea {
+  margin-bottom: 18px;
+}
+
+.gmBroadcastLabel {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 6px;
+}
+
+.gmBroadcastRow {
+  display: flex;
+  gap: 8px;
+}
+
+.gmBroadcastInput {
+  flex: 1;
+  background: var(--panel3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 14px;
+  padding: 7px 10px;
+}
+
+.gmBroadcastInput:focus {
+  outline: 2px solid var(--accent2);
+  outline-offset: 1px;
+}
+
+/* Player grid */
+.playerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.playerCard {
+  background: var(--panel3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.playerCardHeader {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.presenceDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+.presenceDot.active {
+  background: var(--good);
+  opacity: 1;
+  box-shadow: 0 0 5px var(--good);
+}
+
+.playerName {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.playerPlaybook {
+  font-size: 12px;
+  color: var(--accent2);
+  background: rgba(57, 177, 255, 0.12);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+/* Labels */
+.playerLabels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.labelChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 12px;
+}
+
+.labelChipKey {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.labelChipVal {
+  font-weight: 700;
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+/* Conditions */
+.playerConditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.conditionPill {
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 20px;
+  padding: 2px 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.conditionPill.empty {
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  font-weight: 400;
+  text-transform: none;
+}
+
+.conditionPill.afraid    { background: rgba(57, 177, 255, 0.18); color: var(--accent2); }
+.conditionPill.angry     { background: rgba(255, 77, 77, 0.18);  color: var(--bad); }
+.conditionPill.guilty    { background: rgba(245, 208, 0, 0.18);  color: var(--accent); }
+.conditionPill.hopeless  { background: rgba(167, 180, 200, 0.15); color: var(--muted); }
+.conditionPill.insecure  { background: rgba(82, 210, 115, 0.15); color: var(--good); }
+
+/* Potential track */
+.playerPotential {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.potLabel {
+  font-size: 11px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.potDot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: transparent;
+}
+
+.potDot.filled {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Event log */
+.eventLogSection {
+  margin-top: 4px;
+}
+
+.eventLogTitle {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+.eventLog {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.eventEntry {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--panel3);
+  flex-wrap: wrap;
+}
+
+.eventEntry.broadcast {
+  color: var(--accent);
+  font-style: italic;
+  background: rgba(245, 208, 0, 0.07);
+}
+
+.eventWho   { font-weight: 600; }
+.eventSep   { color: var(--muted); }
+.eventMove  { color: var(--text); }
+.eventArrow { color: var(--muted); }
+
+.eventTier {
+  font-weight: 700;
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.eventTier.good { background: rgba(82, 210, 115, 0.18); color: var(--good); }
+.eventTier.warn { background: rgba(255, 183, 3, 0.18);  color: var(--warn); }
+.eventTier.bad  { background: rgba(255, 77, 77, 0.18);  color: var(--bad); }
+
+.eventTime {
+  font-size: 11px;
+  color: var(--muted);
+  margin-left: auto;
 }

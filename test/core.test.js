@@ -94,13 +94,13 @@ test('label shifts honor overrides and special moves', () => {
   assert.deepEqual(roll.getActiveLabelForMove({ id: 'reject_influence', label: 'none' }), { labelKey: 'none', source: 'none' });
 });
 
-test('condition penalties stack and cap at -8', () => {
+test('condition penalties stack and cap at -3', () => {
   resetState();
   stateModule.state.conditions.afraid = true;
   assert.equal(roll.computeConditionPenalty('directly_engage_a_threat').total, -2);
 
   stateModule.state.conditions.hopeless = true;
-  assert.equal(roll.computeConditionPenalty('unleash_your_powers').total, -4);
+  assert.equal(roll.computeConditionPenalty('unleash_your_powers').total, -3);
 
   const originalConditions = data.gameData.system.conditions;
   try {
@@ -129,7 +129,7 @@ test('condition penalties stack and cap at -8', () => {
       cap_nine: true,
     };
 
-    assert.equal(roll.computeConditionPenalty('cap_test_move').total, -8);
+    assert.equal(roll.computeConditionPenalty('cap_test_move').total, -3);
   } finally {
     data.gameData.system.conditions = originalConditions;
   }

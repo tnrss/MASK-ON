@@ -8,7 +8,7 @@
       },
       "afraid": {
         "name": "Afraid",
-        "penalty_moves": ["directly_engage_a_threat", "unleash_your_powers"],
+        "penalty_moves": ["directly_engage_a_threat"],
         "penalty_value": -2
       },
       "guilty": {

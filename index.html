@@ -13,6 +13,17 @@
         <div class="subtitle">Smart Character Sheet & Roll Calculator (local)</div>
       </div>
       <div class="headerTools">
+        <div class="sessionPanel" id="sessionPanel" aria-live="polite">
+          <div class="sessionLine">
+            <span class="sessionStatus" id="sessionStatus">Live sync: local-only mode</span>
+            <span class="sessionIdentity" id="sessionIdentity"></span>
+          </div>
+          <div class="sessionActions">
+            <button class="btn secondary" id="sessionCreate" type="button">Create Session</button>
+            <button class="btn secondary" id="sessionJoin" type="button">Join Session</button>
+            <button class="btn secondary" id="sessionLeave" type="button" hidden>Leave Session</button>
+          </div>
+        </div>
         <button class="btn secondary" id="themeToggle" type="button" aria-pressed="false">Light Mode</button>
         <div class="appStatus" id="appStatus" aria-live="polite"></div>
       </div>
@@ -65,6 +76,11 @@
             <div class="viewActions">
               <button class="btn secondary" id="gmNavHome" type="button">Home</button>
             </div>
+          </div>
+
+          <div class="section" id="partyDashboardSection" hidden>
+            <h3>Live Party Dashboard</h3>
+            <div id="gmPartyDashboard"></div>
           </div>
 
           <div class="section">
@@ -436,6 +452,7 @@
 
     <div id="toastRegion" class="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
+    <script src="firebase-env.js"></script>
     <script type="module" src="app.js"></script>
   </body>
 </html>

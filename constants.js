@@ -352,11 +352,11 @@ export const SPECIAL_MOVES = {
     name: 'Take a Powerful Blow',
     type: 'special',
     label: 'none',
-    description: 'Roll 2d6 + number of conditions currently marked.',
+    description: 'Roll + conditions marked.',
     results: {
-      '10+': 'Outcome text not loaded (add to data when available).',
-      '7-9': 'Outcome text not loaded (add to data when available).',
-      '6-': 'Miss: The GM makes a hard move.',
+      '10+': 'On a 10+, choose one:\n• you must remove yourself from the situation: flee, pass out, etc.\n• you lose control of yourself or your powers in a terrible way\n• two options from the 7-9 list',
+      '7-9': 'On a 7-9, choose one:\n• you lash out verbally: provoke a teammate to foolhardy action or take advantage of your Influence to inflict a condition\n• you give ground; your opposition gets an opportunity\n• you struggle past the pain; mark two conditions',
+      '6-': 'On a miss, you stand strong. Mark potential as normal, and say how you weather the blow.',
     },
   },
   reject_influence: {
@@ -364,11 +364,11 @@ export const SPECIAL_MOVES = {
     name: 'Reject Influence',
     type: 'special',
     label: 'none',
-    description: 'Roll 2d6. Insecure can apply a penalty.',
+    description: 'Roll. If Insecure, take −2. On a hit, you hold to yourself and tune them out.',
     results: {
-      '10+': 'Outcome text not loaded (add to data when available).',
-      '7-9': 'Outcome text not loaded (add to data when available).',
-      '6-': 'Miss: The GM makes a hard move.',
+      '10+': 'On a 10+, choose two:\n• clear a condition or mark potential by immediately acting to prove them wrong\n• shift one Label up and one Label down, your choice\n• cancel their Influence and take +1 forward against them',
+      '7-9': 'On a 7-9, choose one:\n• clear a condition or mark potential by immediately acting to prove them wrong\n• shift one Label up and one Label down, your choice\n• cancel their Influence and take +1 forward against them',
+      '6-': 'On a miss, their words hit you hard. Mark a condition, and the GM will adjust your Labels.',
     },
   },
 };
@@ -429,20 +429,24 @@ export const BRAIN_SHAME_OPTIONS = [
 ];
 
 export const DOOMED_DOOMSIGNS = [
-  { key: 'darkVisions', label: 'Dark Visions', rulesText: 'Mark doom track to have a vision of the future.' },
-  { key: 'infinitePowers', label: 'Infinite Powers', rulesText: 'Mark doom track to use any ability from any playbook, once.' },
-  { key: 'portal', label: 'Portal', rulesText: 'Mark doom track to open a portal to a safe destination.' },
+  { key: 'darkVisions', label: 'Dark Visions', rulesText: 'Mark your doom track to have a vision about the situation at hand. After the vision, ask the GM a question; they will answer it honestly.' },
+  { key: 'infinitePowers', label: 'Infinite Powers', rulesText: 'Mark your doom track to use an ability from any playbook, one time.' },
+  { key: 'portal', label: 'Portal', rulesText: 'Mark your doom track to appear in a scene with anyone you want.' },
+  { key: 'burningBright', label: 'Burning Bright', rulesText: 'Mark your doom track to ignore one of the GM\'s stated requirements when you call upon the resources of your sanctuary.' },
+  { key: 'bolstered', label: 'Bolstered', rulesText: 'Mark your doom track to use an Adult Move one time.' },
 ];
 
 export const NOVA_FLARES = [
-  { id: 'reality_storm', text: 'Reality storm: Spend 1 burn to create a massive environmental change.' },
-  { id: 'shield', text: 'Shield: Spend 1 burn to ignore all harm from an attack.' },
-  { id: 'move', text: 'Move: Spend 1 burn to teleport/move anywhere in sight.' },
-  { id: 'construct', text: 'Construct: Spend 1 burn to make a solid energy construct.' },
-  { id: 'moat', text: 'Moat: Spend 1 burn to create a barrier of energy.' },
-  { id: 'overcharge', text: 'Overcharge: Spend 1 burn to take +1 forward on your next roll.' },
-  { id: 'elemental_push', text: 'Elemental Push: Spend 1 burn to trap someone in an element.' },
-  { id: 'nova', text: 'Nova: Spend all Burn to unleash a devastating area attack.' },
+  { id: 'reality_storm', text: 'Reality storm: Spend 1 burn to directly engage a threat using your powers, rolling + Freak instead of + Danger. If you do, you will cause unwanted collateral damage unless you spend another burn.' },
+  { id: 'shielding', text: 'Shielding: Spend 1 burn to defend someone else from an immediate threat, rolling + Freak instead of + Savior.' },
+  { id: 'constructs', text: 'Constructs: Spend 1 burn to create any object with your powers, up to the size of a person. Spend an additional burn to animate it independently of yourself. The construct dissolves at the end of the scene.' },
+  { id: 'moat', text: 'Moat: Spend 1 burn to create a barrier that will hold back threats as long as you keep your attention on it. The GM may call for you to spend another burn if the barrier is threatened by particularly powerful enemies.' },
+  { id: 'worship', text: 'Worship: Spend 1 burn to awe an audience into silence, respect, and attention when you unleash your powers.' },
+  { id: 'move', text: 'Move: Spend 1 burn to move to any place you choose within the scene, breaking through or slipping past any barriers or restraints in your way. Spend a second burn to move to any place you\'ve previously been.' },
+  { id: 'boost', text: 'Boost: Spend 1 burn to supercharge a teammate\'s efforts with your powers, giving them a +1 bonus to their roll as if you had spent Team from the pool.' },
+  { id: 'overcharge', text: 'Overcharge: Spend 2 burn to take a 10+ when you unleash your powers.' },
+  { id: 'elemental_awareness', text: 'Elemental awareness: Spend 1 burn and mark a condition to open your mind up to the world around you with your powers. You can ask any one question about the world around you, and the GM will answer honestly.' },
+  { id: 'snatch', text: 'Snatch: Spend 1 burn to use your powers to seize any one object up to the size of a person from someone within view.' },
 ];
 
 export const PROTEGE_RESOURCES = [

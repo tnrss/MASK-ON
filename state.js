@@ -141,7 +141,7 @@ export let state = {
   doomed: {
     nemesis: '',
     doomTrack: [false, false, false, false, false],
-    doomsigns: { darkVisions: false, infinitePowers: false, portal: false, custom: [] },
+    doomsigns: { darkVisions: false, infinitePowers: false, portal: false, burningBright: false, bolstered: false, custom: [] },
     sanctuary: { features: ['', '', ''], downsides: ['', ''] },
   },
 
@@ -419,6 +419,8 @@ export function ensurePlaybookDataDefaults(target) {
       darkVisions: Boolean(legacyDoomed.doomsigns?.darkVisions),
       infinitePowers: Boolean(legacyDoomed.doomsigns?.infinitePowers),
       portal: Boolean(legacyDoomed.doomsigns?.portal),
+      burningBright: Boolean(legacyDoomed.doomsigns?.burningBright),
+      bolstered: Boolean(legacyDoomed.doomsigns?.bolstered),
       custom: Array.isArray(legacyDoomed.doomsigns?.custom) ? legacyDoomed.doomsigns.custom.map((x) => (x ?? '').toString()).filter((s) => s.trim()) : [],
     },
     sanctuary: {

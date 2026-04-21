@@ -45,7 +45,7 @@ export function computeConditionPenalty(actionId) {
     }
   }
 
-  const capped = Math.max(-8, Math.min(8, total));
+  const capped = Math.max(-3, Math.min(3, total));
   if (capped !== total) {
     breakdown.push({ condition: 'penalty cap', value: capped - total });
   }

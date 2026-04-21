@@ -6,9 +6,45 @@ import {
 } from '../constants.js';
 import { gameData } from '../data.js';
 import {
-  state, defaultVillain, defaultArc, defaultHook, defaultNpc, defaultLocation,
+  state as fallbackState, defaultVillain, defaultArc, defaultHook, defaultNpc, defaultLocation,
 } from '../state.js';
 import { ctx } from './context.js';
+
+function getRuntimeState() {
+  if (typeof ctx.getState === 'function') {
+    const runtimeState = ctx.getState();
+    if (runtimeState && typeof runtimeState === 'object') return runtimeState;
+  }
+  return fallbackState;
+}
+
+function ensureGmState(runtimeState) {
+  if (!runtimeState.gm || typeof runtimeState.gm !== 'object') {
+    runtimeState.gm = {};
+  }
+
+  const gm = runtimeState.gm;
+  if (!Array.isArray(gm.villains) || gm.villains.length === 0) gm.villains = [defaultVillain()];
+  if (!Array.isArray(gm.arcs) || gm.arcs.length === 0) gm.arcs = [defaultArc()];
+  if (!Array.isArray(gm.hooks) || gm.hooks.length === 0) gm.hooks = [defaultHook()];
+  if (!Array.isArray(gm.npcs) || gm.npcs.length === 0) gm.npcs = [defaultNpc()];
+  if (!Array.isArray(gm.locations) || gm.locations.length === 0) gm.locations = [defaultLocation()];
+
+  if (!gm.session1 || typeof gm.session1 !== 'object') {
+    gm.session1 = {};
+  }
+
+  if (typeof gm.session1.selectedPlaybookId !== 'string') {
+    gm.session1.selectedPlaybookId = GM_SESSION1_PLAYBOOK_PROMPTS[0]?.playbookId || '';
+  }
+  if (!Array.isArray(gm.session1.entries) || gm.session1.entries.length === 0) {
+    gm.session1.entries = [''];
+  }
+  gm.session1.entries = gm.session1.entries.map((x) => (x ?? '').toString());
+  if (typeof gm.session1.notes !== 'string') {
+    gm.session1.notes = '';
+  }
+}
 
 function applyHookTemplate(hook, templateKey) {
   const template = GM_HOOK_TEMPLATES.find((t) => t.key === templateKey) || GM_HOOK_TEMPLATES[0];
@@ -54,6 +90,8 @@ function makeGmCardHeader(card, titleText, onRemove, disableRemove) {
 
 function renderGmVillains() {
   if (!ctx.els.gmVillains) return;
+  const state = getRuntimeState();
+  ensureGmState(state);
   const root = ctx.els.gmVillains;
   root.innerHTML = '';
 
@@ -302,6 +340,8 @@ function renderGmVillains() {
 
 function renderGmArcs() {
   if (!ctx.els.gmArcs) return;
+  const state = getRuntimeState();
+  ensureGmState(state);
   const root = ctx.els.gmArcs;
   root.innerHTML = '';
 
@@ -494,6 +534,8 @@ function renderGmArcs() {
 
 function renderGmHooks() {
   if (!ctx.els.gmHooks) return;
+  const state = getRuntimeState();
+  ensureGmState(state);
   const root = ctx.els.gmHooks;
   root.innerHTML = '';
 
@@ -593,6 +635,8 @@ function renderGmHooks() {
 
 function renderGmSession1() {
   if (!ctx.els.gmSession1) return;
+  const state = getRuntimeState();
+  ensureGmState(state);
   const root = ctx.els.gmSession1;
   root.innerHTML = '';
 
@@ -697,6 +741,8 @@ function renderGmSession1() {
 
 function renderGmNpcs() {
   if (!ctx.els.gmNpcs) return;
+  const state = getRuntimeState();
+  ensureGmState(state);
   const root = ctx.els.gmNpcs;
   root.innerHTML = '';
 
@@ -792,6 +838,8 @@ function renderGmNpcs() {
 
 function renderGmLocations() {
   if (!ctx.els.gmLocations) return;
+  const state = getRuntimeState();
+  ensureGmState(state);
   const root = ctx.els.gmLocations;
   root.innerHTML = '';
 
@@ -906,6 +954,7 @@ function renderGmTools() {
   renderGmSession1();
   renderGmNpcs();
   renderGmLocations();
+  renderGmPanicButton();
 }
 
 export {

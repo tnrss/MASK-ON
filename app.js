@@ -31,6 +31,23 @@ import {
 } from './constants.js';
 import { gameData, setGameData } from './data.js';
 import { renderRulesReferencePanel, renderGmReferencePanel } from './ui/rules-reference.js';
+import { initUiContext } from './ui/context.js';
+import { renderGmTools } from './ui/gm-tools.js';
+import { renderPartyDashboard } from './ui/party-dashboard.js';
+import { isFirebaseConfigured } from './firebase-config.js';
+import { initIdentity, getDeviceId, getDisplayName, setDisplayName, getIdentityMode } from './identity.js';
+import {
+  createSession,
+  joinSession,
+  leaveSession,
+  endSession,
+  syncPlayerState,
+  broadcastRollEvent,
+  broadcastGmBroadcast,
+  getActiveSession,
+  inSession,
+  getStoredSessionHint,
+} from './session.js';
 
 let state = {
   characterName: 'New Character',
@@ -114,10 +131,19 @@ const TOAST_DEFAULT_MS = 3000;
 
 let toastTimerSeq = 0;
 let confirmResolver = null;
+let realtimePlayerCount = 0;
+let realtimePlayers = [];
+let realtimeEvents = [];
 
 const els = {
   appStatus: document.getElementById('appStatus'),
   themeToggle: document.getElementById('themeToggle'),
+  sessionPanel: document.getElementById('sessionPanel'),
+  sessionStatus: document.getElementById('sessionStatus'),
+  sessionIdentity: document.getElementById('sessionIdentity'),
+  sessionCreate: document.getElementById('sessionCreate'),
+  sessionJoin: document.getElementById('sessionJoin'),
+  sessionLeave: document.getElementById('sessionLeave'),
   characterName: document.getElementById('characterName'),
   heroName: document.getElementById('heroName'),
   realName: document.getElementById('realName'),
@@ -212,6 +238,15 @@ const els = {
 
   rulesReference: document.getElementById('rulesReference'),
   gmReference: document.getElementById('gmReference'),
+  gmVillains: document.getElementById('gmVillains'),
+  gmArcs: document.getElementById('gmArcs'),
+  gmHooks: document.getElementById('gmHooks'),
+  gmSession1: document.getElementById('gmSession1'),
+  gmNpcs: document.getElementById('gmNpcs'),
+  gmLocations: document.getElementById('gmLocations'),
+  gmPanicButton: document.getElementById('gmPanicButton'),
+  gmPartyDashboard: document.getElementById('gmPartyDashboard'),
+  partyDashboardSection: document.getElementById('partyDashboardSection'),
 
   createDialog: document.getElementById('createDialog'),
   createDialogBody: document.getElementById('createDialogBody'),
@@ -321,6 +356,244 @@ function applyTheme(theme, { save = true } = {}) {
   }
 
   if (save) localStorage.setItem(UI_THEME_KEY, nextTheme);
+}
+
+function setSessionStatus(text) {
+  if (!els.sessionStatus) return;
+  els.sessionStatus.textContent = String(text || 'Live sync: local-only mode');
+}
+
+function ensureDisplayName() {
+  let current = (getDisplayName() || '').trim();
+  if (current) return current;
+
+  const fallback = state.heroName || state.characterName || '';
+  const entered = window.prompt('Choose a display name for this device:', fallback) || '';
+  current = entered.trim();
+  if (!current) return '';
+
+  setDisplayName(current);
+  return current;
+}
+
+function buildRealtimePlayerSnapshot() {
+  const displayName = (getDisplayName() || state.heroName || state.characterName || 'Player').trim();
+  const playbookName = gameData?.playbooks?.[state.playbook]?.name || state.playbook || '';
+
+  return {
+    displayName,
+    playbookName,
+    labels: {
+      danger: Number(state.labels?.danger || 0) || 0,
+      freak: Number(state.labels?.freak || 0) || 0,
+      savior: Number(state.labels?.savior || 0) || 0,
+      superior: Number(state.labels?.superior || 0) || 0,
+      mundane: Number(state.labels?.mundane || 0) || 0,
+    },
+    conditions: {
+      afraid: Boolean(state.conditions?.afraid),
+      angry: Boolean(state.conditions?.angry),
+      guilty: Boolean(state.conditions?.guilty),
+      hopeless: Boolean(state.conditions?.hopeless),
+      insecure: Boolean(state.conditions?.insecure),
+    },
+    potentialTrack: Array.isArray(state.potentialTrack)
+      ? state.potentialTrack.slice(0, POTENTIAL_BOXES).map(Boolean)
+      : [false, false, false, false, false],
+    teamPool: Math.max(0, Number(state.teamPool || 0) || 0),
+  };
+}
+
+async function syncRealtimePlayerState() {
+  if (!inSession()) return;
+  try {
+    await syncPlayerState(buildRealtimePlayerSnapshot());
+  } catch (error) {
+    console.error('Live sync update failed', error);
+  }
+}
+
+function doRenderPartyDashboard() {
+  if (!els.gmPartyDashboard) return;
+  const active = getActiveSession();
+  renderPartyDashboard({
+    container: els.gmPartyDashboard,
+    players: realtimePlayers,
+    events: realtimeEvents,
+    sessionCode: active?.code || '',
+    role: active?.role || 'player',
+    onBroadcast: (message) => {
+      void broadcastGmBroadcast(message, getDisplayName() || 'GM').catch((err) => {
+        console.error('Broadcast failed', err);
+      });
+    },
+  });
+}
+
+function handleSessionEvent(event) {
+  if (!event) return;
+  if (event.type === 'gm_broadcast') {
+    const message = (event.data?.message || '').toString().trim();
+    if (message) showToast(`📣 GM: ${message}`);
+  }
+  realtimeEvents.unshift(event);
+  if (realtimeEvents.length > 30) realtimeEvents.length = 30;
+  doRenderPartyDashboard();
+}
+
+function updateSessionUi() {
+  const active = getActiveSession();
+  const configured = isFirebaseConfigured();
+  const identityMode = getIdentityMode();
+  const deviceId = getDeviceId() || '';
+
+  if (els.sessionIdentity) {
+    if (identityMode === 'firebase-anonymous' && deviceId) {
+      els.sessionIdentity.textContent = `ID ${deviceId.slice(0, 8)}`;
+    } else if (deviceId) {
+      els.sessionIdentity.textContent = 'Local ID';
+    } else {
+      els.sessionIdentity.textContent = '';
+    }
+  }
+
+  if (!configured) {
+    setSessionStatus('Live sync: local-only mode');
+    if (els.sessionCreate) els.sessionCreate.disabled = true;
+    if (els.sessionJoin) els.sessionJoin.disabled = true;
+    if (els.sessionLeave) els.sessionLeave.hidden = true;
+    if (els.partyDashboardSection) els.partyDashboardSection.hidden = true;
+    return;
+  }
+
+  if (!active) {
+    const hint = getStoredSessionHint();
+    setSessionStatus(hint?.code ? `Last session: ${hint.code}` : 'Live sync: ready');
+    if (els.sessionCreate) els.sessionCreate.disabled = false;
+    if (els.sessionJoin) els.sessionJoin.disabled = false;
+    if (els.sessionLeave) els.sessionLeave.hidden = true;
+    if (els.partyDashboardSection) els.partyDashboardSection.hidden = true;
+    return;
+  }
+
+  if (els.partyDashboardSection) els.partyDashboardSection.hidden = false;
+  doRenderPartyDashboard();
+
+  const roleLabel = active.role === 'gm' ? 'GM' : 'Player';
+  const countLabel = realtimePlayerCount > 0 ? ` • Connected: ${realtimePlayerCount}` : '';
+  setSessionStatus(`Session ${active.code} (${roleLabel})${countLabel}`);
+
+  if (els.sessionCreate) els.sessionCreate.disabled = true;
+  if (els.sessionJoin) els.sessionJoin.disabled = true;
+  if (els.sessionLeave) {
+    els.sessionLeave.hidden = false;
+    els.sessionLeave.textContent = active.role === 'gm' ? 'End Session' : 'Leave Session';
+  }
+}
+
+function getSessionListenerCallbacks() {
+  return {
+    onPlayerCount: (count) => {
+      realtimePlayerCount = Math.max(0, Number(count || 0) || 0);
+      updateSessionUi();
+    },
+    onPlayersUpdate: (players) => {
+      realtimePlayers = Array.isArray(players) ? players : [];
+      doRenderPartyDashboard();
+    },
+    onEvent: (event) => {
+      handleSessionEvent(event);
+    },
+    onSessionStatus: (status) => {
+      if (status === 'ended' && inSession()) {
+        showToast('Session ended by GM.');
+        void leaveSession().finally(() => {
+          realtimePlayerCount = 0;
+          updateSessionUi();
+        });
+      }
+    },
+  };
+}
+
+async function handleCreateSession() {
+  if (!isFirebaseConfigured()) {
+    showToast('Live sync is not configured for this deployment yet.');
+    return;
+  }
+
+  const displayName = ensureDisplayName();
+  if (!displayName) {
+    showToast('A display name is required to create a session.');
+    return;
+  }
+
+  const nameInput = window.prompt('Session name:', 'MASK-ON Session') || '';
+  const sessionName = nameInput.trim() || 'MASK-ON Session';
+
+  try {
+    const created = await createSession({
+      sessionName,
+      deviceId: getDeviceId(),
+      ...getSessionListenerCallbacks(),
+    });
+    await syncRealtimePlayerState();
+    realtimePlayerCount = Math.max(1, realtimePlayerCount);
+    updateSessionUi();
+    showToast(`Session ${created.sessionCode} is live.`);
+  } catch (error) {
+    showToast(`Could not create session: ${error?.message || 'unknown error'}`);
+  }
+}
+
+async function handleJoinSession() {
+  if (!isFirebaseConfigured()) {
+    showToast('Live sync is not configured for this deployment yet.');
+    return;
+  }
+
+  const displayName = ensureDisplayName();
+  if (!displayName) {
+    showToast('A display name is required to join a session.');
+    return;
+  }
+
+  const codeInput = window.prompt('Enter session code (example: NOVA-042):', '') || '';
+  const sessionCode = codeInput.trim().toUpperCase();
+  if (!sessionCode) return;
+
+  try {
+    await joinSession({
+      sessionCode,
+      deviceId: getDeviceId(),
+      ...getSessionListenerCallbacks(),
+    });
+    await syncRealtimePlayerState();
+    updateSessionUi();
+    showToast(`Joined session ${sessionCode}.`);
+  } catch (error) {
+    showToast(`Could not join session: ${error?.message || 'unknown error'}`);
+  }
+}
+
+async function handleLeaveCurrentSession() {
+  const active = getActiveSession();
+  if (!active) return;
+
+  try {
+    if (active.role === 'gm') {
+      await endSession();
+    }
+  } catch (error) {
+    console.error('Failed to end session before leaving', error);
+  }
+
+  await leaveSession();
+  realtimePlayerCount = 0;
+  realtimePlayers = [];
+  realtimeEvents = [];
+  updateSessionUi();
+  showToast('Disconnected from live session.');
 }
 
 function clampLabel(n) {
@@ -996,6 +1269,7 @@ function saveStateToStorage() {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stateForExport()));
     setStatus('Saved locally.');
+    void syncRealtimePlayerState();
   } catch (err) {
     setStatus('Local save failed. Export your character file as backup.');
   }
@@ -3770,6 +4044,17 @@ function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
   els.resolution.appendChild(headline);
   if (diceVisual.children.length) els.resolution.appendChild(diceVisual);
   els.resolution.appendChild(pre);
+
+  if (inSession()) {
+    void broadcastRollEvent({
+      fromDisplayName: getDisplayName() || state.heroName || state.characterName || 'Player',
+      moveName: move.name,
+      total,
+      tier,
+      diceSum,
+      modifier: ctx.totalModifier,
+    });
+  }
 }
 
 function renderDiceMode() {
@@ -3896,6 +4181,7 @@ function renderAll() {
     gmCoreSections: GM_SHEET_CORE_SECTIONS,
     gmHardMoveExamples: GM_HARD_MOVE_EXAMPLES,
   });
+  renderGmTools();
   renderPreRoll();
 }
 
@@ -3939,6 +4225,24 @@ function wireEvents() {
     els.themeToggle.addEventListener('click', () => {
       const currentTheme = document.body.dataset.theme === 'light' ? 'light' : 'dark';
       applyTheme(currentTheme === 'light' ? 'dark' : 'light');
+    });
+  }
+
+  if (els.sessionCreate) {
+    els.sessionCreate.addEventListener('click', () => {
+      void handleCreateSession();
+    });
+  }
+
+  if (els.sessionJoin) {
+    els.sessionJoin.addEventListener('click', () => {
+      void handleJoinSession();
+    });
+  }
+
+  if (els.sessionLeave) {
+    els.sessionLeave.addEventListener('click', () => {
+      void handleLeaveCurrentSession();
     });
   }
 
@@ -4202,11 +4506,19 @@ function wireEvents() {
 async function init() {
   // Default to home to avoid a flash of the full dashboard.
   setView('home', { updateHash: false, render: false });
+  updateSessionUi();
 
   setStatus('Loading game data...');
   loadStateFromStorage();
   loadUiPrefs();
   wireLayoutEvents();
+
+  try {
+    await initIdentity();
+  } catch (error) {
+    console.error('Identity init failed', error);
+  }
+  updateSessionUi();
 
   try {
     const resp = await fetch('./masks_game_data.json', { cache: 'no-store' });
@@ -4250,6 +4562,12 @@ async function init() {
 
   // keep teamPool reflected
   els.teamPool.value = String(Math.max(0, Number(state.teamPool ?? 0) || 0));
+
+  initUiContext(els, {
+    getState: () => state,
+    saveStateToStorage,
+    showToast,
+  });
 
   setStatus('Ready.');
   wireEvents();
