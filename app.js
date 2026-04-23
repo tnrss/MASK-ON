@@ -105,16 +105,27 @@ let state = {
     notes: '',
     futureStudiesActive: false,
   },
-  innocent: { futureSelf: '' },
+  innocent: { futureSelf: '', timePeriod: 'gold_generation', futureSteps: [], struckSteps: [] },
   janus: {
     secretIdentity: '',
     obligations: [{ name: '', boxes: [false, false, false, false] }, { name: '', boxes: [false, false, false, false] }, { name: '', boxes: [false, false, false, false] }],
     gameFaceActive: false,
   },
-  joined: { otherHalf: '', influence: 'more', copiedPartner: false, shifted: false },
+  joined: {
+    otherHalf: '',
+    influence: 'more',
+    copiedPartner: false,
+    shifted: false,
+    bonds: ['two_of_a_kind'],
+    distinctions: [],
+  },
 
   legacy: { name: '', members: ['', ''] },
-  newborn: { lessons: [{ mentor: '', lesson: '' }, { mentor: '', lesson: '' }, { mentor: '', lesson: '' }, { mentor: '', lesson: '' }] },
+  newborn: {
+    lessons: [{ text: '' }, { text: '' }, { text: '' }, { text: '' }],
+    creator: '',
+    creatorSupport: [false, false, false, false],
+  },
 
   nova: { burn: 0, flares: [] },
   protege: { mentor: '', resources: [false, false, false, false, false] },
@@ -123,7 +134,20 @@ let state = {
   soldier: { personalOngoing: false, resourcesOngoing: false },
 
   scion: { respectTracks: [] },
-  star: { audience: [] },
+  star: {
+    audience: {
+      loves: {
+        just_like_them: false,
+        stunning_unique_beautiful: false,
+        dangerous_bad_seed: false,
+        charming_well_spoken_smart: false,
+        noble_warrior_for_justice: false,
+        firebrand_rabble_rouser: false,
+      },
+      advantages: [],
+      demands: [],
+    },
+  },
 };
 
 const DEFAULT_STATE = JSON.parse(JSON.stringify(state));
@@ -134,6 +158,109 @@ let confirmResolver = null;
 let realtimePlayerCount = 0;
 let realtimePlayers = [];
 let realtimeEvents = [];
+
+const STAR_AUDIENCE_LOVES = [
+  { key: 'just_like_them', label: "You're just like them" },
+  { key: 'stunning_unique_beautiful', label: "You're stunning, unique, and beautiful" },
+  { key: 'dangerous_bad_seed', label: "You're a dangerous person, a bad seed" },
+  { key: 'charming_well_spoken_smart', label: "You're charming, well-spoken, and smart" },
+  { key: 'noble_warrior_for_justice', label: "You're a noble warrior for justice" },
+  { key: 'firebrand_rabble_rouser', label: "You're a firebrand, a rabble rouser" },
+];
+
+const STAR_AUDIENCE_ADVANTAGES = [
+  { key: 'utterly_devoted', label: 'Your audience is utterly devoted to you' },
+  { key: 'earn_a_lot_of_money', label: 'You earn a lot of money from their interest' },
+  { key: 'easily_speak_any_time', label: 'You can easily speak to them at any time' },
+  { key: 'major_hero_endorsement', label: "You have a major hero's endorsement" },
+  { key: 'pr_agent', label: 'You have a PR agent to handle your audience' },
+  { key: 'wider_audience', label: 'You have a much wider audience' },
+];
+
+const STAR_AUDIENCE_DEMANDS = [
+  { key: 'constant_stimulation', label: 'They require constant stimulation' },
+  { key: 'major_acts_of_heroism', label: 'They require major acts of heroism' },
+  { key: 'perfection', label: 'They require perfection - no mistakes' },
+  { key: 'frequent_drama', label: 'They require frequent bouts of drama' },
+  { key: 'novelty', label: 'They require novelty and brand new action' },
+  { key: 'chemistry_with_allies', label: 'They require chemistry with your allies' },
+];
+
+const INNOCENT_TIME_PERIODS = [
+  { key: 'gold_generation', label: "The '40s-'50s: Gold Generation" },
+  { key: 'silver_generation', label: "The '60s-'70s: Silver Generation" },
+  { key: 'bronze_generation', label: "The '80s-'90s: Bronze Generation" },
+];
+
+const INNOCENT_FUTURE_STEPS = [
+  { key: 'lost_someone', label: 'They lost someone they cared about deeply' },
+  { key: 'failed_noble_pursuit', label: 'They failed horrifically in a noble pursuit or cause' },
+  { key: 'committed_major_crime', label: 'They committed a major crime' },
+  { key: 'betrayed_close_ally', label: 'They betrayed a close friend or ally' },
+  { key: 'won_at_enormous_cost', label: 'They won a victory at enormous cost' },
+  { key: 'killed_someone', label: 'They killed someone' },
+  { key: 'publicly_battled_hero', label: 'They publicly battled another hero' },
+  { key: 'injured_innocent', label: 'They injured an innocent' },
+];
+
+const INNOCENT_PATH_REPLACEMENTS = [
+  {
+    key: 'replace_comfort_or_support',
+    title: 'Replace comfort or support',
+    name: 'Cold Dismiss',
+    description: 'When you coldly dismiss someone, roll + Mundane. On a hit, they mark a condition or leave you alone, their choice. On a 7-9, they can also choose to inflict a condition on you.',
+  },
+  {
+    key: 'replace_defend_someone',
+    title: 'Replace defend someone',
+    name: 'Aggressive Defense',
+    description: 'When you aggressively defend a large group or area, roll + Savior. On a hit, you create an opportunity for yourself to press the attack, and take +1 forward to pursue it. On a 10+, the collateral damage is minimal.',
+  },
+  {
+    key: 'replace_provoke_someone',
+    title: 'Replace provoke someone',
+    name: 'Threaten',
+    description: 'When you threaten someone, say what you want them to do and roll + Superior. On a hit, they either do it or they are put at a significant disadvantage against you, their choice. On a 10+, either way they mark a condition, your choice.',
+  },
+  {
+    key: 'replace_reject_influence',
+    title: "Replace reject someone's Influence",
+    name: 'Spit in the Face',
+    description: "When you spit in the face of guidance or Influence, roll + 2. On a hit, take away their Influence over you or clear a condition, your choice. On a 7-9, you both take a powerful blow from the intensity of your words.",
+  },
+];
+
+const JOINED_BONDS = [
+  { key: 'two_of_a_kind', label: 'Two of a kind (automatic)' },
+  { key: 'mirror_mirror', label: 'Mirror, mirror' },
+  { key: 'fastball_special', label: 'Fastball special' },
+  { key: 'powers_activate', label: 'Powers, activate!' },
+  { key: 'internal_strife', label: 'Internal strife' },
+  { key: 'shouldering_the_burden', label: 'Shouldering the burden' },
+  { key: 'going_solo', label: 'Going solo' },
+  { key: 'four_eyes_are_better', label: 'Four eyes are better' },
+];
+
+const JOINED_DISTINCTIONS = [
+  { key: 'my_way', label: 'My way now' },
+  { key: 'fractured_sync', label: 'Fractured sync' },
+  { key: 'independent_instincts', label: 'Independent instincts' },
+  { key: 'separate_paths', label: 'Separate paths' },
+];
+
+const NEWBORN_LESSON_PROMPTS = [
+  'I am',
+  'A superhero should',
+  'Always',
+  'Never',
+];
+
+const NEWBORN_CREATOR_SUPPORT = [
+  'Secret information',
+  'Access to instruments, weapons, or resources',
+  'A way to temporarily boost or expand your powers',
+  'Official and explicit backing',
+];
 
 const els = {
   appStatus: document.getElementById('appStatus'),
@@ -739,9 +866,67 @@ function setView(view, { updateHash = true, replace = true, render = true } = {}
 }
 
 function validateCreation() {
+  const normalized = applyPlaybookMoveSelectionPolicy();
+  if (normalized) saveStateToStorage();
+
   const pb = gameData?.playbooks?.[state.playbook];
   const base = pb?.base_labels || null;
   if (!base) return null;
+
+  const policy = getPlaybookCreationPolicy(state.playbook);
+  if (policy.kind === 'moves' && Number.isFinite(policy.pickCount)) {
+    const info = getPlaybookMoveSelectionInfo(state.playbook);
+    // If the playbook has no moves configured in data, do not block creation.
+    if (info.availableMoveCount > 0) {
+      if (info.optionalSelectedCount < policy.pickCount) {
+        return `Finish character creation (${pb?.name || state.playbook}): choose ${policy.pickCount} playbook move${policy.pickCount === 1 ? '' : 's'}.`;
+      }
+      if (info.optionalSelectedCount > policy.pickCount) {
+        return `Finish character creation (${pb?.name || state.playbook}): choose only ${policy.pickCount} playbook move${policy.pickCount === 1 ? '' : 's'}.`;
+      }
+    }
+  }
+
+  if (policy.kind === 'doomsigns') {
+    const selectedDoomsigns = getSelectedDoomsignCount();
+    if (selectedDoomsigns !== policy.pickCount) {
+      return `Finish character creation (The Doomed): choose exactly ${policy.pickCount} Doomsign.`;
+    }
+  }
+
+  if (policy.kind === 'flares') {
+    const selectedFlares = getSelectedFlareCount();
+    if (selectedFlares !== policy.pickCount) {
+      return `Finish character creation (The Nova): choose exactly ${policy.pickCount} flares.`;
+    }
+  }
+
+  if (state.playbook === 'the_star') {
+    const advantages = Array.isArray(state.star?.audience?.advantages) ? state.star.audience.advantages : [];
+    const demands = Array.isArray(state.star?.audience?.demands) ? state.star.audience.demands : [];
+
+    if (advantages.length !== 2) {
+      return 'Finish character creation (The Star): choose exactly 2 audience advantages.';
+    }
+    if (demands.length !== 2) {
+      return 'Finish character creation (The Star): choose exactly 2 audience demands.';
+    }
+  }
+
+  if (state.playbook === 'the_innocent') {
+    const steps = Array.isArray(state.innocent?.futureSteps) ? state.innocent.futureSteps : [];
+    if (steps.length < 1) {
+      return 'Finish character creation (The Innocent): choose at least 1 known future-self step.';
+    }
+  }
+
+  if (state.playbook === 'the_joined') {
+    const bonds = Array.isArray(state.joined?.bonds) ? state.joined.bonds : [];
+    const extra = bonds.filter((k) => k !== 'two_of_a_kind');
+    if (extra.length !== 1) {
+      return 'Finish character creation (The Joined): choose exactly 1 additional bond besides Two of a Kind.';
+    }
+  }
 
   if (base.choice_add_one_to_any && !state.creation?.addOneDone) {
     return 'Finish character creation: apply your +1 to any label.';
@@ -753,6 +938,131 @@ function validateCreation() {
   }
 
   return null;
+}
+
+function getPlaybookCreationPolicy(playbookId) {
+  const policies = {
+    the_beacon: { kind: 'moves', pickCount: 2 },
+    the_bull: { kind: 'moves', pickCount: 2 },
+    the_delinquent: { kind: 'moves', pickCount: 3 },
+    the_doomed: { kind: 'doomsigns', pickCount: 1 },
+    the_janus: { kind: 'moves', pickCount: 2, mandatoryMoveIds: ['the_mask'], mandatoryMoveNames: ['The Mask'] },
+    the_legacy: { kind: 'moves', pickCount: 2 },
+    the_nova: { kind: 'flares', pickCount: 4 },
+    the_outsider: { kind: 'moves', pickCount: 3 },
+    the_protege: { kind: 'moves', pickCount: 3 },
+    the_transformed: { kind: 'moves', pickCount: 3 },
+    the_innocent: { kind: 'moves', pickCount: 2 },
+    the_joined: { kind: 'none' },
+    the_newborn: { kind: 'moves', pickCount: 2 },
+    the_reformed: { kind: 'moves', pickCount: 2 },
+    the_star: { kind: 'moves', pickCount: 2 },
+    the_harbinger: { kind: 'moves', pickCount: 2 },
+    the_nomad: { kind: 'moves', pickCount: 2 },
+    the_scion: { kind: 'moves', pickCount: 2 },
+    the_brain: { kind: 'moves', pickCount: 3 },
+    the_soldier: { kind: 'moves', pickCount: 1, mandatoryMoveNames: ['Before we get started'] },
+  };
+
+  return policies[playbookId] || { kind: 'moves', pickCount: null };
+}
+
+function getSelectedDoomsignCount() {
+  const signs = state.doomed?.doomsigns || {};
+  let count = 0;
+  for (const sign of DOOMED_DOOMSIGNS) {
+    if (Boolean(signs[sign.key])) count += 1;
+  }
+  return count;
+}
+
+function getSelectedFlareCount() {
+  return (Array.isArray(state.nova?.flares) ? state.nova.flares : []).filter((x) => Boolean(x?.checked)).length;
+}
+
+function getPlaybookMoveSelectionInfo(playbookId) {
+  const pb = gameData?.playbooks?.[playbookId];
+  const moves = Array.isArray(pb?.playbook_moves) ? pb.playbook_moves : [];
+  const policy = getPlaybookCreationPolicy(playbookId);
+
+  const availableIds = [];
+  const availableIdSet = new Set();
+  for (const move of moves) {
+    if (!move?.id) continue;
+    if (availableIdSet.has(move.id)) continue;
+    availableIdSet.add(move.id);
+    availableIds.push(move.id);
+  }
+
+  const mandatorySet = new Set();
+  const mandatoryIds = Array.isArray(policy.mandatoryMoveIds) ? policy.mandatoryMoveIds : [];
+  for (const id of mandatoryIds) {
+    if (availableIdSet.has(id)) mandatorySet.add(id);
+  }
+
+  const mandatoryNames = new Set((Array.isArray(policy.mandatoryMoveNames) ? policy.mandatoryMoveNames : []).map((s) => s.toLowerCase()));
+  for (const move of moves) {
+    if (!move?.id || !move?.name) continue;
+    if (mandatoryNames.has(move.name.toLowerCase())) mandatorySet.add(move.id);
+  }
+
+  const filtered = [];
+  const seen = new Set();
+  for (const id of Array.isArray(state.selectedMoves) ? state.selectedMoves : []) {
+    if (!availableIdSet.has(id)) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    filtered.push(id);
+  }
+
+  if (policy.kind === 'none' || policy.kind === 'doomsigns' || policy.kind === 'flares') {
+    return {
+      policy,
+      availableMoveCount: availableIds.length,
+      mandatoryIds: [],
+      mandatorySet: new Set(),
+      optionalSelectedCount: 0,
+      normalizedSelectedMoves: [],
+    };
+  }
+
+  const normalized = [];
+  for (const id of availableIds) {
+    if (mandatorySet.has(id)) normalized.push(id);
+  }
+
+  const selectedOptional = [];
+  for (const id of filtered) {
+    if (!mandatorySet.has(id)) selectedOptional.push(id);
+  }
+
+  const limitedOptional = Number.isFinite(policy.pickCount)
+    ? selectedOptional.slice(0, Math.max(0, policy.pickCount))
+    : selectedOptional;
+
+  normalized.push(...limitedOptional);
+
+  return {
+    policy,
+    availableMoveCount: availableIds.length,
+    mandatoryIds: normalized.filter((id) => mandatorySet.has(id)),
+    mandatorySet,
+    optionalSelectedCount: limitedOptional.length,
+    normalizedSelectedMoves: normalized,
+  };
+}
+
+function applyPlaybookMoveSelectionPolicy({ persist = false } = {}) {
+  const info = getPlaybookMoveSelectionInfo(state.playbook);
+  const next = info.normalizedSelectedMoves;
+  const prev = Array.isArray(state.selectedMoves) ? state.selectedMoves : [];
+
+  const changed = next.length !== prev.length || next.some((id, idx) => prev[idx] !== id);
+  if (!changed) return false;
+
+  state.selectedMoves = next;
+  if (persist) saveStateToStorage();
+  return true;
 }
 
 function resetCharacterState() {
@@ -1080,8 +1390,38 @@ function ensurePlaybookDataDefaults(target) {
   };
   while (target.harbinger.connections.length < 4) target.harbinger.connections.push({ name: '', futureRole: '' });
 
-  target.innocent = { futureSelf: '', ...(target.innocent && typeof target.innocent === 'object' ? target.innocent : {}) };
-  target.innocent.futureSelf = (target.innocent.futureSelf ?? '').toString();
+  const legacyInnocent = target.innocent && typeof target.innocent === 'object' ? target.innocent : {};
+  const validInnocentPeriods = new Set(INNOCENT_TIME_PERIODS.map((x) => x.key));
+  const validInnocentSteps = new Set(INNOCENT_FUTURE_STEPS.map((x) => x.key));
+
+  target.innocent = {
+    futureSelf: (legacyInnocent.futureSelf ?? '').toString(),
+    timePeriod: validInnocentPeriods.has((legacyInnocent.timePeriod ?? '').toString())
+      ? legacyInnocent.timePeriod
+      : 'gold_generation',
+    futureSteps: Array.from(new Set((Array.isArray(legacyInnocent.futureSteps) ? legacyInnocent.futureSteps : [])
+      .map((x) => (x ?? '').toString())
+      .filter((k) => validInnocentSteps.has(k)))).slice(0, 5),
+    struckSteps: Array.from(new Set((Array.isArray(legacyInnocent.struckSteps) ? legacyInnocent.struckSteps : [])
+      .map((x) => (x ?? '').toString())
+      .filter((k) => validInnocentSteps.has(k)))),
+  };
+
+  // Backward compatibility for older single-text field imports.
+  if (!target.innocent.futureSteps.length && typeof legacyInnocent.knownStep === 'string') {
+    const step = legacyInnocent.knownStep.toString();
+    if (validInnocentSteps.has(step)) target.innocent.futureSteps = [step];
+  }
+
+  target.innocent.struckSteps = target.innocent.struckSteps.filter((k) => target.innocent.futureSteps.includes(k));
+
+  const validPathReplacementKeys = new Set(INNOCENT_PATH_REPLACEMENTS.map((r) => r.key));
+  target.innocent.pathReplacements = Array.from(new Set(
+    (Array.isArray(legacyInnocent.pathReplacements) ? legacyInnocent.pathReplacements : [])
+      .map((x) => (x ?? '').toString())
+      .filter((k) => validPathReplacementKeys.has(k)),
+  ));
+  target.innocent.isNpcAntagonist = Boolean(legacyInnocent.isNpcAntagonist);
 
   const normalizeBoxes4 = (boxes) => {
     if (!Array.isArray(boxes)) return [false, false, false, false];
@@ -1109,12 +1449,27 @@ function ensurePlaybookDataDefaults(target) {
     influence: 'more',
     copiedPartner: false,
     shifted: false,
+    bonds: ['two_of_a_kind'],
+    distinctions: [],
     ...(target.joined && typeof target.joined === 'object' ? target.joined : {}),
   };
   target.joined.otherHalf = (target.joined.otherHalf ?? '').toString();
   target.joined.influence = target.joined.influence === 'less' ? 'less' : 'more';
   target.joined.copiedPartner = Boolean(target.joined.copiedPartner);
   target.joined.shifted = Boolean(target.joined.shifted);
+
+  const validJoinedBonds = new Set(JOINED_BONDS.map((x) => x.key));
+  const validJoinedDistinctions = new Set(JOINED_DISTINCTIONS.map((x) => x.key));
+
+  const joinedBonds = Array.isArray(target.joined.bonds)
+    ? Array.from(new Set(target.joined.bonds.map((x) => (x ?? '').toString()).filter((k) => validJoinedBonds.has(k))))
+    : [];
+  if (!joinedBonds.includes('two_of_a_kind')) joinedBonds.unshift('two_of_a_kind');
+  target.joined.bonds = joinedBonds;
+
+  target.joined.distinctions = Array.isArray(target.joined.distinctions)
+    ? Array.from(new Set(target.joined.distinctions.map((x) => (x ?? '').toString()).filter((k) => validJoinedDistinctions.has(k))))
+    : [];
 
   // Legacy (playbook): Legacy track
   const legacyLegacy = target.legacy && typeof target.legacy === 'object' ? target.legacy : {};
@@ -1133,9 +1488,15 @@ function ensurePlaybookDataDefaults(target) {
   target.newborn = {
     lessons: rawLessons
       .slice(0, 4)
-      .map((x) => ({ mentor: (x?.mentor ?? x?.teacher ?? '').toString(), lesson: (x?.lesson ?? '').toString() })),
+      .map((x) => ({ text: (x?.text ?? x?.lesson ?? x?.mentor ?? x?.teacher ?? '').toString() })),
+    creator: (legacyNewborn.creator ?? '').toString(),
+    creatorSupport: [false, false, false, false],
   };
-  while (target.newborn.lessons.length < 4) target.newborn.lessons.push({ mentor: '', lesson: '' });
+  while (target.newborn.lessons.length < 4) target.newborn.lessons.push({ text: '' });
+
+  if (Array.isArray(legacyNewborn.creatorSupport)) {
+    for (let i = 0; i < 4; i += 1) target.newborn.creatorSupport[i] = Boolean(legacyNewborn.creatorSupport[i]);
+  }
 
   // Nova: Burn & Flares (fixed flare list, choose 4)
   const legacyNova = target.nova && typeof target.nova === 'object' ? target.nova : {};
@@ -1239,8 +1600,57 @@ function ensurePlaybookDataDefaults(target) {
 
   target.scion = { respectTracks: outTracks };
 
-  target.star = { audience: [], ...(target.star && typeof target.star === 'object' ? target.star : {}) };
-  target.star.audience = normalizeChecklist(target.star.audience);
+  const legacyStar = target.star && typeof target.star === 'object' ? target.star : {};
+  const legacyAudience = legacyStar.audience;
+
+  const defaultLoves = Object.fromEntries(STAR_AUDIENCE_LOVES.map((x) => [x.key, false]));
+  const validAdvantageKeys = new Set(STAR_AUDIENCE_ADVANTAGES.map((x) => x.key));
+  const validDemandKeys = new Set(STAR_AUDIENCE_DEMANDS.map((x) => x.key));
+
+  const nextLoves = { ...defaultLoves };
+  let nextAdvantages = [];
+  let nextDemands = [];
+
+  if (legacyAudience && typeof legacyAudience === 'object' && !Array.isArray(legacyAudience)) {
+    const rawLoves = legacyAudience.loves;
+    if (rawLoves && typeof rawLoves === 'object' && !Array.isArray(rawLoves)) {
+      for (const key of Object.keys(defaultLoves)) {
+        nextLoves[key] = Boolean(rawLoves[key]);
+      }
+    }
+
+    nextAdvantages = Array.isArray(legacyAudience.advantages)
+      ? Array.from(new Set(legacyAudience.advantages.map((x) => (x ?? '').toString()).filter((k) => validAdvantageKeys.has(k)))).slice(0, 2)
+      : [];
+
+    nextDemands = Array.isArray(legacyAudience.demands)
+      ? Array.from(new Set(legacyAudience.demands.map((x) => (x ?? '').toString()).filter((k) => validDemandKeys.has(k)))).slice(0, 2)
+      : [];
+  } else {
+    // Migrate legacy checklist-style audience notes into demand flags (best effort).
+    const legacyList = normalizeChecklist(Array.isArray(legacyAudience) ? legacyAudience : []);
+    const checkedText = legacyList.filter((x) => x.checked).map((x) => (x.text || '').toLowerCase());
+    const maybeDemand = (key, words) => {
+      if (checkedText.some((t) => words.some((w) => t.includes(w))) && !nextDemands.includes(key)) nextDemands.push(key);
+    };
+
+    maybeDemand('constant_stimulation', ['constant', 'stimulation']);
+    maybeDemand('major_acts_of_heroism', ['heroism', 'major acts']);
+    maybeDemand('perfection', ['perfect', 'perfection', 'mistake']);
+    maybeDemand('frequent_drama', ['drama']);
+    maybeDemand('novelty', ['novel', 'new action']);
+    maybeDemand('chemistry_with_allies', ['chemistry', 'allies']);
+
+    nextDemands = nextDemands.slice(0, 2);
+  }
+
+  target.star = {
+    audience: {
+      loves: nextLoves,
+      advantages: nextAdvantages,
+      demands: nextDemands,
+    },
+  };
 
   // More legacy field migrations
   if (typeof target.bullLove === 'string' && !target.bull.love) target.bull.love = target.bullLove;
@@ -2234,6 +2644,96 @@ function renderPlaybookEdgeArea() {
         addHint('Joined initialization complete.');
       }
     }
+
+    addHeading('Bonds and Distinctions');
+    addHint('You always have Two of a Kind. Choose exactly one additional bond at character creation.');
+
+    const bonds = Array.isArray(state.joined.bonds) ? state.joined.bonds : ['two_of_a_kind'];
+    const list = document.createElement('div');
+    list.className = 'movesChecklist';
+    list.style.marginTop = '8px';
+
+    for (const opt of JOINED_BONDS) {
+      const row = document.createElement('label');
+      row.className = 'moveCheck';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = bonds.includes(opt.key);
+      const isCore = opt.key === 'two_of_a_kind';
+      cb.disabled = isCore;
+      cb.addEventListener('change', () => {
+        if (isCore) return;
+        const cur = Array.isArray(state.joined.bonds) ? state.joined.bonds.filter((k) => k !== 'two_of_a_kind') : [];
+        const has = cur.includes(opt.key);
+
+        if (cb.checked && !has) {
+          if (cur.length >= 1) {
+            cb.checked = false;
+            showToast('Choose exactly one additional bond for The Joined.');
+            return;
+          }
+          state.joined.bonds = ['two_of_a_kind', ...cur, opt.key];
+        } else if (!cb.checked && has) {
+          state.joined.bonds = ['two_of_a_kind', ...cur.filter((k) => k !== opt.key)];
+        }
+
+        saveStateToStorage();
+        renderPlaybookEdgeArea();
+      });
+
+      const block = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = opt.label;
+      block.appendChild(name);
+
+      row.appendChild(cb);
+      row.appendChild(block);
+      list.appendChild(row);
+    }
+    wrap.appendChild(list);
+
+    addHeading('Distinctions');
+    addHint('Track distinctions you unlock later when bonds are crossed off due to locked Labels.');
+
+    const dList = document.createElement('div');
+    dList.className = 'movesChecklist';
+    dList.style.marginTop = '8px';
+    const pickedDistinctions = Array.isArray(state.joined.distinctions) ? state.joined.distinctions : [];
+
+    for (const opt of JOINED_DISTINCTIONS) {
+      const row = document.createElement('label');
+      row.className = 'moveCheck';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = pickedDistinctions.includes(opt.key);
+      cb.addEventListener('change', () => {
+        const cur = Array.isArray(state.joined.distinctions) ? state.joined.distinctions : [];
+        const has = cur.includes(opt.key);
+        state.joined.distinctions = cb.checked
+          ? (has ? cur : [...cur, opt.key])
+          : cur.filter((k) => k !== opt.key);
+        saveStateToStorage();
+      });
+
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = opt.label;
+
+      row.appendChild(cb);
+      row.appendChild(name);
+      dList.appendChild(row);
+    }
+    wrap.appendChild(dList);
+
+    const extraBonds = bonds.filter((k) => k !== 'two_of_a_kind').length;
+    const status = document.createElement('div');
+    status.className = 'muted';
+    status.style.marginTop = '8px';
+    status.textContent = `${extraBonds}/1 additional bonds selected.`;
+    wrap.appendChild(status);
   }
 
   // Trackers and inputs by playbook
@@ -2619,6 +3119,8 @@ function renderPlaybookEdgeArea() {
 
     addHeading('Doomsigns');
 
+    const selectedDoomsigns = getSelectedDoomsignCount();
+
     const doomsignsList = document.createElement('div');
     doomsignsList.className = 'movesChecklist';
     doomsignsList.style.marginTop = '8px';
@@ -2630,9 +3132,16 @@ function renderPlaybookEdgeArea() {
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = Boolean(state.doomed.doomsigns?.[sign.key]);
+      cb.disabled = !cb.checked && selectedDoomsigns >= 1;
       cb.addEventListener('change', () => {
+        if (cb.checked && getSelectedDoomsignCount() >= 1) {
+          cb.checked = false;
+          showToast('Choose exactly one Doomsign at character creation.');
+          return;
+        }
         state.doomed.doomsigns = { ...(state.doomed.doomsigns || {}), [sign.key]: cb.checked };
         saveStateToStorage();
+        renderPlaybookEdgeArea();
       });
 
       const block = document.createElement('div');
@@ -2651,6 +3160,12 @@ function renderPlaybookEdgeArea() {
     }
 
     wrap.appendChild(doomsignsList);
+
+    const doomsignStatus = document.createElement('div');
+    doomsignStatus.className = 'muted';
+    doomsignStatus.style.marginTop = '8px';
+    doomsignStatus.textContent = `${selectedDoomsigns}/1 Doomsigns selected.`;
+    wrap.appendChild(doomsignStatus);
 
     renderStringListEditor(
       'Custom Doomsigns',
@@ -2782,10 +3297,187 @@ function renderPlaybookEdgeArea() {
 
   if (state.playbook === 'the_innocent') {
     addHeading('Your Future Self');
+
+    const periodRow = document.createElement('label');
+    periodRow.className = 'field';
+    periodRow.style.marginTop = '10px';
+
+    const periodLabel = document.createElement('span');
+    periodLabel.textContent = 'Time Period';
+
+    const periodSel = document.createElement('select');
+    for (const p of INNOCENT_TIME_PERIODS) {
+      const o = document.createElement('option');
+      o.value = p.key;
+      o.textContent = p.label;
+      periodSel.appendChild(o);
+    }
+    periodSel.value = state.innocent.timePeriod;
+    periodSel.addEventListener('change', () => {
+      state.innocent.timePeriod = periodSel.value;
+      saveStateToStorage();
+    });
+
+    periodRow.appendChild(periodLabel);
+    periodRow.appendChild(periodSel);
+    wrap.appendChild(periodRow);
+
     addTextInput('Future Self', state.innocent.futureSelf, (v) => {
       state.innocent.futureSelf = v;
       saveStateToStorage();
     });
+
+    addHeading('Known Future Steps');
+    addHint('Pick at least one known step at character creation. Strike a selected step when that event echoes in play.');
+
+    const selected = Array.isArray(state.innocent.futureSteps) ? state.innocent.futureSteps : [];
+    const struck = new Set(Array.isArray(state.innocent.struckSteps) ? state.innocent.struckSteps : []);
+
+    const list = document.createElement('div');
+    list.className = 'movesChecklist';
+    list.style.marginTop = '8px';
+
+    for (const step of INNOCENT_FUTURE_STEPS) {
+      const row = document.createElement('div');
+      row.className = 'moveCheck';
+
+      const pickCb = document.createElement('input');
+      pickCb.type = 'checkbox';
+      pickCb.checked = selected.includes(step.key);
+      pickCb.addEventListener('change', () => {
+        const cur = Array.isArray(state.innocent.futureSteps) ? state.innocent.futureSteps : [];
+        const has = cur.includes(step.key);
+        if (pickCb.checked && !has) {
+          state.innocent.futureSteps = [...cur, step.key].slice(0, 5);
+        } else if (!pickCb.checked && has) {
+          state.innocent.futureSteps = cur.filter((k) => k !== step.key);
+          state.innocent.struckSteps = (Array.isArray(state.innocent.struckSteps) ? state.innocent.struckSteps : []).filter((k) => k !== step.key);
+        }
+        saveStateToStorage();
+        renderPlaybookEdgeArea();
+      });
+
+      const block = document.createElement('div');
+      block.style.display = 'grid';
+      block.style.gap = '6px';
+
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = step.label;
+
+      const strikeLabel = document.createElement('label');
+      strikeLabel.className = 'muted';
+      strikeLabel.style.display = 'flex';
+      strikeLabel.style.gap = '6px';
+      strikeLabel.style.alignItems = 'center';
+
+      const strikeCb = document.createElement('input');
+      strikeCb.type = 'checkbox';
+      strikeCb.checked = struck.has(step.key);
+      strikeCb.disabled = !pickCb.checked;
+      strikeCb.addEventListener('change', () => {
+        const cur = new Set(Array.isArray(state.innocent.struckSteps) ? state.innocent.struckSteps : []);
+        if (strikeCb.checked) cur.add(step.key);
+        else cur.delete(step.key);
+        state.innocent.struckSteps = Array.from(cur);
+        saveStateToStorage();
+      });
+
+      const strikeText = document.createElement('span');
+      strikeText.textContent = 'Step struck out';
+
+      strikeLabel.appendChild(strikeCb);
+      strikeLabel.appendChild(strikeText);
+
+      block.appendChild(name);
+      block.appendChild(strikeLabel);
+
+      row.appendChild(pickCb);
+      row.appendChild(block);
+      list.appendChild(row);
+    }
+
+    wrap.appendChild(list);
+
+    const status = document.createElement('div');
+    status.className = 'muted';
+    status.style.marginTop = '8px';
+    status.textContent = `${selected.length}/5 known future steps selected.`;
+    wrap.appendChild(status);
+
+    addHeading("Your Future Self's Path");
+    addHint("Each time you strike out a circled step — or circle a struck-out step — choose one option below. Each represents a permanent change to how you act.");
+
+    const pathList = document.createElement('div');
+    pathList.className = 'movesChecklist';
+    pathList.style.marginTop = '8px';
+
+    for (const replacement of INNOCENT_PATH_REPLACEMENTS) {
+      const row = document.createElement('label');
+      row.className = 'moveCheck';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      const taken = Array.isArray(state.innocent.pathReplacements) && state.innocent.pathReplacements.includes(replacement.key);
+      cb.checked = taken;
+      cb.addEventListener('change', () => {
+        const cur = Array.isArray(state.innocent.pathReplacements) ? [...state.innocent.pathReplacements] : [];
+        if (cb.checked) {
+          if (!cur.includes(replacement.key)) cur.push(replacement.key);
+        } else {
+          const idx = cur.indexOf(replacement.key);
+          if (idx >= 0) cur.splice(idx, 1);
+        }
+        state.innocent.pathReplacements = cur;
+        saveStateToStorage();
+      });
+
+      const block = document.createElement('div');
+      const replacesLabel = document.createElement('div');
+      replacesLabel.className = 'muted';
+      replacesLabel.textContent = replacement.title;
+      const moveName = document.createElement('div');
+      moveName.className = 'name';
+      moveName.textContent = replacement.name;
+      const moveDesc = document.createElement('div');
+      moveDesc.className = 'desc';
+      moveDesc.textContent = replacement.description;
+
+      block.appendChild(replacesLabel);
+      block.appendChild(moveName);
+      block.appendChild(moveDesc);
+      row.appendChild(cb);
+      row.appendChild(block);
+      pathList.appendChild(row);
+    }
+
+    wrap.appendChild(pathList);
+
+    const npcRow = document.createElement('label');
+    npcRow.className = 'moveCheck';
+    npcRow.style.marginTop = '4px';
+
+    const npcCb = document.createElement('input');
+    npcCb.type = 'checkbox';
+    npcCb.checked = Boolean(state.innocent.isNpcAntagonist);
+    npcCb.addEventListener('change', () => {
+      state.innocent.isNpcAntagonist = npcCb.checked;
+      saveStateToStorage();
+    });
+
+    const npcBlock = document.createElement('div');
+    const npcName = document.createElement('div');
+    npcName.className = 'name';
+    npcName.textContent = 'Become an NPC antagonist';
+    const npcDesc = document.createElement('div');
+    npcDesc.className = 'desc';
+    npcDesc.textContent = "Your path is irreconcilably set along the same course your future self followed. Work with the GM to transition your character.";
+
+    npcBlock.appendChild(npcName);
+    npcBlock.appendChild(npcDesc);
+    npcRow.appendChild(npcCb);
+    npcRow.appendChild(npcBlock);
+    wrap.appendChild(npcRow);
   }
 
   if (state.playbook === 'the_janus') {
@@ -2915,7 +3607,8 @@ function renderPlaybookEdgeArea() {
   }
 
   if (state.playbook === 'the_newborn') {
-    addHeading('Lessons');
+    addHeading('A Blank Slate');
+    addHint('Fill two lessons at creation, then fill the remaining lessons during play as you learn more about humanity.');
 
     const list = document.createElement('div');
     list.className = 'movesChecklist';
@@ -2927,37 +3620,24 @@ function renderPlaybookEdgeArea() {
 
       const left = document.createElement('div');
       left.className = 'muted';
-      left.textContent = `Lesson ${i + 1}`;
+      left.textContent = NEWBORN_LESSON_PROMPTS[i] || `Lesson ${i + 1}`;
 
       const right = document.createElement('div');
       right.style.display = 'grid';
       right.style.gap = '8px';
 
-      const mentor = document.createElement('input');
-      mentor.type = 'text';
-      mentor.placeholder = 'Who taught you?';
-      mentor.value = (state.newborn.lessons[i]?.mentor ?? '').toString();
-
       const lesson = document.createElement('input');
       lesson.type = 'text';
-      lesson.placeholder = 'What did they teach you?';
-      lesson.value = (state.newborn.lessons[i]?.lesson ?? '').toString();
-
-      mentor.addEventListener('change', () => {
-        const next = [...state.newborn.lessons];
-        next[i] = { ...next[i], mentor: mentor.value };
-        state.newborn.lessons = next;
-        saveStateToStorage();
-      });
+      lesson.placeholder = `${NEWBORN_LESSON_PROMPTS[i] || 'Lesson'}...`;
+      lesson.value = (state.newborn.lessons[i]?.text ?? '').toString();
 
       lesson.addEventListener('change', () => {
         const next = [...state.newborn.lessons];
-        next[i] = { ...next[i], lesson: lesson.value };
+        next[i] = { ...next[i], text: lesson.value };
         state.newborn.lessons = next;
         saveStateToStorage();
       });
 
-      right.appendChild(mentor);
       right.appendChild(lesson);
 
       row.appendChild(left);
@@ -2966,6 +3646,45 @@ function renderPlaybookEdgeArea() {
     }
 
     wrap.appendChild(list);
+
+    addHeading('Creator / Caretaker');
+    addTextInput('Creator or caretaker', state.newborn.creator, (v) => {
+      state.newborn.creator = v;
+      saveStateToStorage();
+    });
+
+    addHeading('Creator Support Used');
+    addHint('Track support you have taken from your creator/caretakers.');
+
+    const supportList = document.createElement('div');
+    supportList.className = 'movesChecklist';
+    supportList.style.marginTop = '8px';
+
+    for (let i = 0; i < NEWBORN_CREATOR_SUPPORT.length; i += 1) {
+      const row = document.createElement('label');
+      row.className = 'moveCheck';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = Boolean(state.newborn.creatorSupport?.[i]);
+      cb.addEventListener('change', () => {
+        const next = Array.isArray(state.newborn.creatorSupport) ? [...state.newborn.creatorSupport] : [false, false, false, false];
+        while (next.length < 4) next.push(false);
+        next[i] = cb.checked;
+        state.newborn.creatorSupport = next.slice(0, 4);
+        saveStateToStorage();
+      });
+
+      const text = document.createElement('div');
+      text.className = 'name';
+      text.textContent = NEWBORN_CREATOR_SUPPORT[i];
+
+      row.appendChild(cb);
+      row.appendChild(text);
+      supportList.appendChild(row);
+    }
+
+    wrap.appendChild(supportList);
   }
 
   if (state.playbook === 'the_nova') {
@@ -3341,10 +4060,125 @@ function renderPlaybookEdgeArea() {
   }
 
   if (state.playbook === 'the_star') {
-    renderChecklistEditor('Audience Demands', state.star.audience, (next) => {
-      state.star.audience = next;
-      saveStateToStorage();
-    }, 'Add a demand...');
+    addHeading('Audience');
+    addHint('Mark any audience traits that apply, then choose exactly 2 advantages and 2 demands.');
+
+    const lovesList = document.createElement('div');
+    lovesList.className = 'movesChecklist';
+    lovesList.style.marginTop = '8px';
+
+    for (const opt of STAR_AUDIENCE_LOVES) {
+      const row = document.createElement('label');
+      row.className = 'moveCheck';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = Boolean(state.star?.audience?.loves?.[opt.key]);
+      cb.addEventListener('change', () => {
+        state.star.audience = {
+          ...(state.star.audience || {}),
+          loves: { ...(state.star.audience?.loves || {}), [opt.key]: cb.checked },
+          advantages: Array.isArray(state.star.audience?.advantages) ? state.star.audience.advantages : [],
+          demands: Array.isArray(state.star.audience?.demands) ? state.star.audience.demands : [],
+        };
+        saveStateToStorage();
+      });
+
+      const txt = document.createElement('div');
+      txt.className = 'name';
+      txt.textContent = opt.label;
+
+      row.appendChild(cb);
+      row.appendChild(txt);
+      lovesList.appendChild(row);
+    }
+
+    wrap.appendChild(lovesList);
+
+    const renderChoiceGroup = (heading, options, selectedKeys, maxCount, onSet, itemLabel) => {
+      addHeading(heading);
+
+      const list = document.createElement('div');
+      list.className = 'movesChecklist';
+      list.style.marginTop = '8px';
+
+      const selected = Array.isArray(selectedKeys) ? selectedKeys : [];
+
+      for (const opt of options) {
+        const row = document.createElement('label');
+        row.className = 'moveCheck';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = selected.includes(opt.key);
+        cb.disabled = !cb.checked && selected.length >= maxCount;
+        cb.addEventListener('change', () => {
+          const cur = Array.isArray(selectedKeys) ? selectedKeys : [];
+          const has = cur.includes(opt.key);
+          if (cb.checked && !has) {
+            if (cur.length >= maxCount) {
+              cb.checked = false;
+              showToast(`Choose exactly ${maxCount} ${itemLabel}.`);
+              return;
+            }
+            onSet([...cur, opt.key]);
+          } else if (!cb.checked && has) {
+            onSet(cur.filter((k) => k !== opt.key));
+          }
+          renderPlaybookEdgeArea();
+        });
+
+        const txt = document.createElement('div');
+        txt.className = 'name';
+        txt.textContent = opt.label;
+
+        row.appendChild(cb);
+        row.appendChild(txt);
+        list.appendChild(row);
+      }
+
+      wrap.appendChild(list);
+
+      const status = document.createElement('div');
+      status.className = 'muted';
+      status.style.marginTop = '8px';
+      status.textContent = `${selected.length}/${maxCount} ${itemLabel} selected.`;
+      wrap.appendChild(status);
+    };
+
+    renderChoiceGroup(
+      'Audience Advantages',
+      STAR_AUDIENCE_ADVANTAGES,
+      state.star?.audience?.advantages,
+      2,
+      (next) => {
+        state.star.audience = {
+          ...(state.star.audience || {}),
+          loves: { ...(state.star.audience?.loves || {}) },
+          advantages: next,
+          demands: Array.isArray(state.star.audience?.demands) ? state.star.audience.demands : [],
+        };
+        saveStateToStorage();
+      },
+      'advantages',
+    );
+
+    renderChoiceGroup(
+      'Audience Demands',
+      STAR_AUDIENCE_DEMANDS,
+      state.star?.audience?.demands,
+      2,
+      (next) => {
+        state.star.audience = {
+          ...(state.star.audience || {}),
+          loves: { ...(state.star.audience?.loves || {}) },
+          advantages: Array.isArray(state.star.audience?.advantages) ? state.star.audience.advantages : [],
+          demands: next,
+        };
+        saveStateToStorage();
+      },
+      'demands',
+    );
   }
 
   if (wrap.childNodes.length === 0) {
@@ -3361,8 +4195,22 @@ function renderPlaybookEdgeArea() {
 function renderPlaybookMovesChecklist() {
   els.playbookMoves.innerHTML = '';
   if (!gameData) return;
+
+  if (state.playbook === 'the_nova') {
+    const msg = document.createElement('div');
+    msg.className = 'muted';
+    msg.textContent = 'The Nova does not choose playbook moves at character creation. Use the Flares section above.';
+    els.playbookMoves.appendChild(msg);
+    return;
+  }
+
+  applyPlaybookMoveSelectionPolicy();
+
   const pb = gameData.playbooks?.[state.playbook];
   const moves = pb?.playbook_moves || [];
+  const info = getPlaybookMoveSelectionInfo(state.playbook);
+  const policy = info.policy;
+  const pickCount = policy.kind === 'moves' && Number.isFinite(policy.pickCount) ? Math.max(0, policy.pickCount) : null;
 
   for (const m of moves) {
     if (!m?.id || !m?.name) continue;
@@ -3373,11 +4221,28 @@ function renderPlaybookMovesChecklist() {
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.checked = state.selectedMoves.includes(m.id);
+    const isMandatory = info.mandatorySet.has(m.id);
+    cb.disabled = isMandatory || (pickCount != null && !cb.checked && info.optionalSelectedCount >= pickCount);
 
     cb.addEventListener('change', () => {
+      if (isMandatory) {
+        cb.checked = true;
+        return;
+      }
+
+      const now = getPlaybookMoveSelectionInfo(state.playbook);
       const exists = state.selectedMoves.includes(m.id);
-      if (cb.checked && !exists) state.selectedMoves = [...state.selectedMoves, m.id];
+      if (cb.checked && !exists) {
+        if (pickCount != null && now.optionalSelectedCount >= pickCount) {
+          cb.checked = false;
+          showToast(`Choose exactly ${pickCount} playbook move${pickCount === 1 ? '' : 's'} for this playbook.`);
+          return;
+        }
+        state.selectedMoves = [...state.selectedMoves, m.id];
+      }
       if (!cb.checked && exists) state.selectedMoves = state.selectedMoves.filter((x) => x !== m.id);
+
+      applyPlaybookMoveSelectionPolicy();
       saveStateToStorage();
       if (els.teamSpendPlus2Row) {
         const hasTroublemaker = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('troublemaker');
@@ -3395,6 +4260,8 @@ function renderPlaybookMovesChecklist() {
 
         if (!showPlus2 && els.teamSpendPlus2) els.teamSpendPlus2.checked = false;
       }
+      renderPlaybookEdgeArea();
+      renderPlaybookMovesChecklist();
       renderActionSelector();
       renderPreRoll();
     });
@@ -3402,7 +4269,7 @@ function renderPlaybookMovesChecklist() {
     const block = document.createElement('div');
     const name = document.createElement('div');
     name.className = 'name';
-    name.textContent = m.name;
+    name.textContent = isMandatory ? `${m.name} (automatic)` : m.name;
     const desc = document.createElement('div');
     desc.className = 'desc';
     desc.textContent = m.description ?? '';
@@ -3414,6 +4281,26 @@ function renderPlaybookMovesChecklist() {
     row.appendChild(block);
     els.playbookMoves.appendChild(row);
   }
+
+  const status = document.createElement('div');
+  status.className = 'muted';
+  status.style.marginTop = '8px';
+
+  if (policy.kind === 'none') {
+    status.textContent = 'This playbook does not choose standard playbook moves at character creation.';
+  } else if (pickCount != null && info.availableMoveCount > 0) {
+    const mandatoryCount = info.mandatoryIds.length;
+    const core = `${info.optionalSelectedCount}/${pickCount} optional moves selected.`;
+    status.textContent = mandatoryCount > 0
+      ? `${core} ${mandatoryCount} mandatory move${mandatoryCount === 1 ? '' : 's'} applied automatically.`
+      : core;
+  } else if (pickCount != null && info.availableMoveCount === 0) {
+    status.textContent = `Rule target is ${pickCount} move${pickCount === 1 ? '' : 's'}, but no playbook moves are configured in data yet.`;
+  } else {
+    status.textContent = `${state.selectedMoves.length} playbook move${state.selectedMoves.length === 1 ? '' : 's'} selected.`;
+  }
+
+  els.playbookMoves.appendChild(status);
 }
 
 function getSelectedActionId() {
@@ -4430,6 +5317,8 @@ function wireEvents() {
         { villain: '', boxes: [true, false, false, false] },
       ];
     }
+
+    applyPlaybookMoveSelectionPolicy();
 
     saveStateToStorage();
     renderAll();

@@ -320,48 +320,7 @@
       "base_labels": {
         "danger": 1, "freak": 1, "savior": 1, "superior": -1, "mundane": 0, "choice_add_one_to_any": true
       },
-      "playbook_moves": [
-        {
-          "id": "black_magic",
-          "name": "Black magic",
-          "label": "none",
-          "type": "passive",
-          "description": "When you use your powers to do something terrifying or overtly magical, tell the GM what you want to do. They will give you 1 to 4 conditions you must meet to do it (e.g., drawing on your Doom track)."
-        },
-        {
-          "id": "dark_visions",
-          "name": "Dark visions",
-          "label": "none",
-          "type": "passive",
-          "description": "When you assess the situation, you can ask 'What is the darkest secret here?' as an extra question, even on a miss."
-        },
-        {
-          "id": "telekinetic_mastery",
-          "name": "Telekinetic mastery",
-          "label": "freak",
-          "type": "modifier",
-          "description": "When you unleash your powers to move a massive object or trap an enemy, roll + Freak."
-        },
-        {
-          "id": "memory_projection",
-          "name": "Memory projection",
-          "label": "mundane",
-          "type": "modifier",
-          "description": "When you pierce the mask by forcibly projecting your memories into someone's mind, roll + Freak instead of + Mundane."
-        },
-        {
-          "id": "portal_creation",
-          "name": "Portal creation",
-          "label": "freak",
-          "type": "roll",
-          "description": "When you unleash your powers to open a portal, roll + Freak.",
-          "results": {
-            "10+": "You open the portal to exactly where you want to go.",
-            "7-9": "You open the portal, but it's unstable or draws unwanted attention.",
-            "6-": "The portal backfires, trapping you or pulling something through."
-          }
-        }
-      ]
+      "playbook_moves": []
     },
     "the_janus": {
       "name": "The Janus",
@@ -457,43 +416,7 @@
       "base_labels": {
         "danger": 1, "freak": 2, "savior": 0, "superior": 0, "mundane": -1, "choice_add_one_to_any": true
       },
-      "playbook_moves": [
-        {
-          "id": "burn_radically",
-          "name": "Burn",
-          "label": "none",
-          "type": "passive",
-          "description": "When you charge up your powers, roll + Freak. On a hit, hold 3 Burn. On a 7-9, mark a condition. On a miss, hold 2 Burn and mark three conditions."
-        },
-        {
-          "id": "flare",
-          "name": "Flare",
-          "label": "none",
-          "type": "passive",
-          "description": "Spend 1 Burn to clear a condition when you use your powers."
-        },
-        {
-          "id": "move_nova",
-          "name": "Move",
-          "label": "none",
-          "type": "passive",
-          "description": "Spend 1 Burn to move to any place you choose within sight, regardless of obstacles."
-        },
-        {
-          "id": "shield",
-          "name": "Shield",
-          "label": "none",
-          "type": "passive",
-          "description": "Spend 1 Burn to ignore all harm from a single attack or threat."
-        },
-        {
-          "id": "construct",
-          "name": "Construct",
-          "label": "none",
-          "type": "passive",
-          "description": "Spend 1 Burn to create a solid, lasting construct out of your energy."
-        }
-      ]
+      "playbook_moves": []
     },
     "the_outsider": {
       "name": "The Outsider",
@@ -647,7 +570,50 @@
       "base_labels": {
         "danger": 0, "freak": 0, "savior": 1, "superior": -1, "mundane": 2, "choice_add_one_to_any": true
       },
-      "playbook_moves": []
+      "playbook_moves": [
+        {
+          "id": "making_amends",
+          "name": "Making amends",
+          "label": "none",
+          "type": "passive",
+          "description": "When you make yourself vulnerable while comforting or supporting someone you (or your future self) has fought or hurt, take +2 to the roll."
+        },
+        {
+          "id": "whats_this_thing",
+          "name": "What's this thing?",
+          "label": "none",
+          "type": "passive",
+          "description": "When you ask for someone's guidance on the modern world and act that way, clear a condition and shift Mundane up and any other Label down. If it goes poorly, mark potential."
+        },
+        {
+          "id": "growing_into_power",
+          "name": "Growing into power",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you unleash your powers to do something your future self can do, mark a condition to roll +Savior instead of +Freak."
+        },
+        {
+          "id": "white_knight",
+          "name": "White knight",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you give a speech on morality and heroism, you can provoke someone with +Savior instead of +Superior."
+        },
+        {
+          "id": "see_it_their_way",
+          "name": "See it their way",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you reject someone's Influence when they equate you with your future self, roll +Savior instead of +0."
+        },
+        {
+          "id": "martyr_innocent",
+          "name": "Martyr",
+          "label": "none",
+          "type": "passive",
+          "description": "When you take a powerful blow while defending someone or something, you may shift Savior up and any other Label down."
+        }
+      ]
     },
     "the_joined": {
       "name": "The Joined",
@@ -661,14 +627,106 @@
       "base_labels": {
         "danger": 1, "freak": 2, "savior": 0, "superior": 1, "mundane": -2, "choice_add_one_to_any": true
       },
-      "playbook_moves": []
+      "playbook_moves": [
+        {
+          "id": "not_from_around_here",
+          "name": "Not from around here",
+          "label": "freak",
+          "type": "roll",
+          "description": "When you act clueless, goofy, or confused to get out of a sticky mundane situation, roll +Freak.",
+          "results": {
+            "10+": "You create an opportunity, a distraction, or a plausible excuse.",
+            "7-9": "You create an opportunity, but the GM shifts one of your Labels up and one down.",
+            "6-": "No one is fooled, and you've put yourself in their crosshairs."
+          }
+        },
+        {
+          "id": "damage",
+          "name": "Damage",
+          "label": "none",
+          "type": "passive",
+          "description": "You gain an additional condition called Damaged. While marked, take +1 to take a powerful blow."
+        },
+        {
+          "id": "a_mind_of_their_own",
+          "name": "A mind of their own",
+          "label": "none",
+          "type": "passive",
+          "description": "When facing an obstacle your powers cannot deal with, mark a condition to gain new temporary abilities adapted to the situation."
+        },
+        {
+          "id": "thermodynamic_miracle",
+          "name": "Thermodynamic miracle",
+          "label": "freak",
+          "type": "modifier",
+          "description": "When you comfort or support someone by telling them what makes them unique, roll +Freak instead of +Mundane."
+        },
+        {
+          "id": "regeneration",
+          "name": "Regeneration",
+          "label": "none",
+          "type": "passive",
+          "description": "When you're taken out, you can trigger an emergency regeneration process: clear three conditions and choose major transformation side effects."
+        }
+      ]
     },
     "the_star": {
       "name": "The Star",
       "base_labels": {
         "danger": -1, "freak": 1, "savior": 1, "superior": 2, "mundane": -1, "choice_add_one_to_any": true
       },
-      "playbook_moves": []
+      "playbook_moves": [
+        {
+          "id": "the_gossip_mags",
+          "name": "The gossip mags",
+          "label": "superior",
+          "type": "roll",
+          "description": "When you tap into gossip and rumor for information on an important city figure, roll +Superior.",
+          "results": {
+            "10+": "Ask three: what are they up to, what/who do they care about, what allies/enemies do they have, where/when can I find them, how could I make them vulnerable?",
+            "7-9": "Ask one from the list.",
+            "6-": "Ask one anyway, but they hear about your interest in them."
+          }
+        },
+        {
+          "id": "time_for_the_show",
+          "name": "Time for the show",
+          "label": "superior",
+          "type": "roll",
+          "description": "When you put on a flamboyant display of your powers, roll +Superior.",
+          "results": {
+            "10+": "Name two NPCs present. They must volunteer help/info, express admiration, or ask for your help.",
+            "7-9": "Name one NPC present. They must volunteer help/info, express admiration, or ask for your help.",
+            "6-": "Your display catches someone watching in the wrong way."
+          }
+        },
+        {
+          "id": "take_it_from_me",
+          "name": "Take it from me",
+          "label": "superior",
+          "type": "modifier",
+          "description": "When you comfort or support someone who openly admires your celebrity persona, roll +Superior instead of +Mundane."
+        },
+        {
+          "id": "stage_fighting",
+          "name": "Stage-fighting",
+          "label": "superior",
+          "type": "modifier",
+          "description": "When you directly engage a threat with an audience watching, mark a condition to roll +Superior instead of +Danger."
+        },
+        {
+          "id": "cold_and_cruel",
+          "name": "Cold and cruel",
+          "label": "superior",
+          "type": "roll",
+          "description": "When you shut someone down, roll +Superior.",
+          "results": {
+            "10+": "Inflict a condition on them, make them lose Influence over you, or take Influence over them.",
+            "7-9": "Either each inflict a condition on the other, or both lose Influence over each other.",
+            "6-": "They gain Influence over you."
+          }
+        }
+      ]
     },
     "the_harbinger": {
       "name": "The Harbinger",
@@ -790,7 +848,55 @@
       "base_labels": {
         "danger": 1, "freak": 0, "savior": 1, "superior": 0, "mundane": 0, "choice_add_one_to_any": true
       },
-      "playbook_moves": []
+      "playbook_moves": [
+        {
+          "id": "ill_show_them",
+          "name": "I'll show them",
+          "label": "none",
+          "type": "passive",
+          "description": "When you defend someone who doesn't believe in you, you can always take Influence over them, even on a miss."
+        },
+        {
+          "id": "moldable",
+          "name": "Moldable",
+          "label": "none",
+          "type": "passive",
+          "description": "When you pierce the mask of someone whose respect you crave, you can always ask 'How could I gain Influence over you?' even on a miss."
+        },
+        {
+          "id": "changed_sides",
+          "name": "Changed sides",
+          "label": "danger",
+          "type": "roll",
+          "description": "When you mislead or trick an enemy by pretending to be on their side, roll +Danger.",
+          "results": {
+            "10+": "They buy your charade; choose two: avoid evidence, create an opportunity, expose a weakness.",
+            "7-9": "They buy your charade for now; choose one of those benefits.",
+            "6-": "Someone else watching reaches the worst possible conclusion and acts on it."
+          }
+        },
+        {
+          "id": "all_the_best_stuff",
+          "name": "All the best stuff",
+          "label": "none",
+          "type": "passive",
+          "description": "You can access hidden caches from heroes and villains to obtain useful tools or intel."
+        },
+        {
+          "id": "they_dont_deserve_forgiveness",
+          "name": "They don't deserve forgiveness",
+          "label": "none",
+          "type": "passive",
+          "description": "When you accuse an enemy of being irredeemable, mark two conditions to remove their Influence over you."
+        },
+        {
+          "id": "white_lies_scion",
+          "name": "White lies",
+          "label": "savior",
+          "type": "modifier",
+          "description": "When you comfort or support someone by telling lies they want to hear, roll +Savior instead of +Mundane."
+        }
+      ]
     },
     "the_reformed": {
       "name": "The Reformed",
@@ -914,6 +1020,18 @@
         "danger": -1, "freak": 0, "savior": 2, "superior": 1, "mundane": 0, "soldier": 1, "choice_add_one_to_any": true
       },
       "playbook_moves": [
+        {
+          "id": "before_we_get_started",
+          "name": "Before we get started",
+          "label": "savior",
+          "type": "roll",
+          "description": "When you have time to closely observe your opposition before a fight, roll + Savior. During the fight, spend your hold to name a character you observed and: redirect their attack to another character or nowhere; cross a distance between them and you; stun them, close up or from a distance; ignore all harm from one of their attacks; or escape any bindings or impediments they attempt to place on you.",
+          "results": {
+            "10+": "Hold 3.",
+            "7-9": "Hold 2.",
+            "6-": "Hold 1 and mark a condition."
+          }
+        },
         {
           "id": "invoke_authority",
           "name": "Invoke Authority",
