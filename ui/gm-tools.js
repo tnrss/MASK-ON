@@ -93,7 +93,7 @@ function renderGmVillains() {
   const state = getRuntimeState();
   ensureGmState(state);
   const root = ctx.els.gmVillains;
-  root.innerHTML = '';
+  root.replaceChildren();
 
   const villains = Array.isArray(state.gm?.villains) ? state.gm.villains : [];
 
@@ -343,7 +343,7 @@ function renderGmArcs() {
   const state = getRuntimeState();
   ensureGmState(state);
   const root = ctx.els.gmArcs;
-  root.innerHTML = '';
+  root.replaceChildren();
 
   const arcs = Array.isArray(state.gm?.arcs) ? state.gm.arcs : [];
 
@@ -537,7 +537,7 @@ function renderGmHooks() {
   const state = getRuntimeState();
   ensureGmState(state);
   const root = ctx.els.gmHooks;
-  root.innerHTML = '';
+  root.replaceChildren();
 
   const hooks = Array.isArray(state.gm?.hooks) ? state.gm.hooks : [];
 
@@ -638,7 +638,7 @@ function renderGmSession1() {
   const state = getRuntimeState();
   ensureGmState(state);
   const root = ctx.els.gmSession1;
-  root.innerHTML = '';
+  root.replaceChildren();
 
   const session = state.gm?.session1;
   if (!session) return;
@@ -744,7 +744,7 @@ function renderGmNpcs() {
   const state = getRuntimeState();
   ensureGmState(state);
   const root = ctx.els.gmNpcs;
-  root.innerHTML = '';
+  root.replaceChildren();
 
   const npcs = Array.isArray(state.gm?.npcs) ? state.gm.npcs : [];
 
@@ -841,7 +841,7 @@ function renderGmLocations() {
   const state = getRuntimeState();
   ensureGmState(state);
   const root = ctx.els.gmLocations;
-  root.innerHTML = '';
+  root.replaceChildren();
 
   const locations = Array.isArray(state.gm?.locations) ? state.gm.locations : [];
 
@@ -931,7 +931,7 @@ function renderGmLocations() {
 function renderGmPanicButton() {
   if (!ctx.els.gmPanicButton) return;
   const root = ctx.els.gmPanicButton;
-  root.innerHTML = '';
+  root.replaceChildren();
 
   const toolbar = document.createElement('div');
   toolbar.className = 'gmToolbar';

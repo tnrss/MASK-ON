@@ -12,7 +12,10 @@ import { renderPreRoll, markPotential } from './roll-panel.js';
 function renderPlaybookEdgeArea() {
   const pb = gameData?.playbooks?.[state.playbook];
   if (!pb) {
-    ctx.els.playbookEdgeArea.innerHTML = '<div class="muted">No playbook loaded.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'muted';
+    empty.textContent = 'No playbook loaded.';
+    ctx.els.playbookEdgeArea.replaceChildren(empty);
     return;
   }
 
@@ -1665,7 +1668,7 @@ function renderPlaybookEdgeArea() {
     wrap.appendChild(msg);
   }
 
-  ctx.els.playbookEdgeArea.innerHTML = '';
+  ctx.els.playbookEdgeArea.replaceChildren();
   ctx.els.playbookEdgeArea.appendChild(wrap);
 }
 

@@ -217,7 +217,10 @@ export function sanitizeExternalState(parsed) {
 
   next.conditions = { ...base.conditions, ...(isPlainObject(parsed.conditions) ? parsed.conditions : {}) };
   for (const c of Object.keys(base.conditions)) {
-    next.conditions[c] = Boolean(next.conditions[c]);
+    const value = next.conditions[c];
+    next.conditions[c] = typeof value === 'string'
+      ? ['true', '1', 'yes'].includes(value.trim().toLowerCase())
+      : value === true || value === 1;
   }
 
   next.selectedMoves = Array.isArray(parsed.selectedMoves)

@@ -7,6 +7,7 @@ const SESSION_WORDS = [
   'HARBINGER', 'NEWBORN', 'REFORMED', 'SCION', 'STAR',
   'SOLDIER', 'NOMAD',
 ];
+const SESSION_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 let activeSession = null;
 let unsubscribers = [];
@@ -37,9 +38,17 @@ function persistActiveSession(sessionInfo) {
 }
 
 function randomSessionCode() {
-  const word = SESSION_WORDS[Math.floor(Math.random() * SESSION_WORDS.length)] || 'MASKS';
-  const suffix = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
-  return `${word}-${suffix}`;
+  if (!globalThis.crypto?.getRandomValues) {
+    throw new Error('Secure random generator is unavailable.');
+  }
+
+  const bytes = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(bytes);
+
+  const firstWord = SESSION_WORDS[bytes[0] % SESSION_WORDS.length] || 'MASKS';
+  const secondWord = SESSION_WORDS[bytes[1] % SESSION_WORDS.length] || 'HERO';
+  const suffix = Array.from(bytes.slice(2), (byte) => SESSION_CODE_CHARS[byte % SESSION_CODE_CHARS.length]).join('');
+  return `${firstWord}-${secondWord}-${suffix}`;
 }
 
 function resetRealtimeListeners() {
@@ -116,13 +125,6 @@ async function attachRealtimeListeners(options) {
   );
 }
 
-async function ensureSessionDoc(runtime, sessionCode) {
-  const { firestoreSdk } = runtime;
-  const ref = firestoreSdk.doc(runtime.db, 'sessions', sessionCode);
-  const snapshot = await firestoreSdk.getDoc(ref);
-  return { ref, snapshot };
-}
-
 export function getStoredSessionHint() {
   const storage = getStorage();
   if (!storage) return null;
@@ -159,24 +161,14 @@ export function isRealtimeEnabled() {
   return Boolean(activeSession?.runtime);
 }
 
-export async function createSession({ sessionName, deviceId, onPlayerCount, onEvent, onSessionStatus }) {
+export async function createSession({ sessionName, deviceId, onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus }) {
   const runtime = await initFirebaseRuntime();
   if (!runtime) throw new Error('Live sync is not configured yet.');
   if (!deviceId) throw new Error('Identity not available.');
 
   const { firestoreSdk } = runtime;
 
-  let chosenCode = null;
-  for (let i = 0; i < 12; i += 1) {
-    const candidate = randomSessionCode();
-    const { snapshot } = await ensureSessionDoc(runtime, candidate);
-    if (!snapshot.exists()) {
-      chosenCode = candidate;
-      break;
-    }
-  }
-
-  if (!chosenCode) throw new Error('Could not generate an unused session code. Please retry.');
+  const chosenCode = randomSessionCode();
 
   const sessionRef = firestoreSdk.doc(runtime.db, 'sessions', chosenCode);
   await firestoreSdk.setDoc(sessionRef, {
@@ -194,12 +186,12 @@ export async function createSession({ sessionName, deviceId, onPlayerCount, onEv
     status: 'active',
   };
   persistActiveSession(activeSession);
-  await attachRealtimeListeners({ onPlayerCount, onEvent, onSessionStatus });
+  await attachRealtimeListeners({ onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus });
 
   return { sessionCode: chosenCode };
 }
 
-export async function joinSession({ sessionCode, deviceId, onPlayerCount, onEvent, onSessionStatus }) {
+export async function joinSession({ sessionCode, deviceId, onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus }) {
   const runtime = await initFirebaseRuntime();
   if (!runtime) throw new Error('Live sync is not configured yet.');
   if (!deviceId) throw new Error('Identity not available.');
@@ -207,11 +199,41 @@ export async function joinSession({ sessionCode, deviceId, onPlayerCount, onEven
   const code = normalizeSessionCode(sessionCode);
   if (!code) throw new Error('Enter a valid session code.');
 
-  const { snapshot } = await ensureSessionDoc(runtime, code);
-  if (!snapshot.exists()) throw new Error('Session code not found.');
+  const { firestoreSdk } = runtime;
+  const playerRef = firestoreSdk.doc(runtime.db, 'sessions', code, 'players', deviceId);
+  try {
+    await firestoreSdk.setDoc(playerRef, {
+      displayName: 'Player',
+      playbookName: '',
+      labels: {},
+      conditions: {},
+      potentialTrack: [false, false, false, false, false],
+      teamPool: 0,
+      lastSeen: firestoreSdk.serverTimestamp(),
+    }, { merge: true });
+  } catch {
+    throw new Error('Session code not found or the session is not active.');
+  }
+
+  let snapshot;
+  try {
+    const sessionRef = firestoreSdk.doc(runtime.db, 'sessions', code);
+    snapshot = await firestoreSdk.getDoc(sessionRef);
+  } catch (error) {
+    await firestoreSdk.deleteDoc(playerRef).catch(() => {});
+    throw error;
+  }
+
+  if (!snapshot.exists()) {
+    await firestoreSdk.deleteDoc(playerRef).catch(() => {});
+    throw new Error('Session code not found.');
+  }
 
   const sessionData = snapshot.data() || {};
-  if (sessionData.status !== 'active') throw new Error('Session is not active.');
+  if (sessionData.status !== 'active') {
+    await firestoreSdk.deleteDoc(playerRef).catch(() => {});
+    throw new Error('Session is not active.');
+  }
 
   activeSession = {
     code,
@@ -222,7 +244,7 @@ export async function joinSession({ sessionCode, deviceId, onPlayerCount, onEven
   };
   persistActiveSession(activeSession);
 
-  await attachRealtimeListeners({ onPlayerCount, onEvent, onSessionStatus });
+  await attachRealtimeListeners({ onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus });
 
   return { sessionCode: code, role: activeSession.role, sessionName: sessionData.sessionName || '' };
 }

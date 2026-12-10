@@ -55,7 +55,7 @@ function el(tag, cls, text) {
 
 export function renderPartyDashboard({ container, players, events, sessionCode, role, onBroadcast }) {
   if (!container) return;
-  container.innerHTML = '';
+  container.replaceChildren();
 
   // Session header: code + player count
   const header = el('div', 'partyHeader');

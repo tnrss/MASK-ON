@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { setGameData } from '../data.js';
 import * as data from '../data.js';
@@ -14,33 +15,7 @@ import {
   BEACON_DRIVE_IDS,
 } from '../constants.js';
 
-const rulesFixture = {
-  system: {
-    conditions: {
-      afraid: { name: 'Afraid', penalty_moves: ['directly_engage_a_threat', 'unleash_your_powers'], penalty_value: -2 },
-      angry: { name: 'Angry', penalty_moves: ['comfort_or_support', 'pierce_the_mask'], penalty_value: -2 },
-      guilty: { name: 'Guilty', penalty_moves: ['provoke_someone', 'assess_the_situation'], penalty_value: -2 },
-      hopeless: { name: 'Hopeless', penalty_moves: ['unleash_your_powers'], penalty_value: -2 },
-      insecure: { name: 'Insecure', penalty_moves: ['defend_someone', 'reject_influence'], penalty_value: -2 },
-    },
-  },
-  basic_moves: {
-    directly_engage_a_threat: { name: 'Directly Engage a Threat', label: 'danger' },
-    unleash_your_powers: { name: 'Unleash Your Powers', label: 'freak' },
-    comfort_or_support: { name: 'Comfort or Support', label: 'mundane' },
-    pierce_the_mask: { name: 'Pierce the Mask', label: 'mundane' },
-    provoke_someone: { name: 'Provoke Someone', label: 'danger' },
-    assess_the_situation: { name: 'Assess the Situation', label: 'freak' },
-    defend_someone: { name: 'Defend Someone', label: 'savior' },
-    reject_influence: { name: 'Reject Influence', label: 'none' },
-  },
-  adult_moves: {},
-  playbooks: {
-    the_bull: {
-      playbook_moves: [],
-    },
-  },
-};
+const rulesFixture = JSON.parse(readFileSync(new URL('../masks_game_data.json', import.meta.url), 'utf8'));
 
 function resetState() {
   const state = stateModule.state;
@@ -94,44 +69,90 @@ test('label shifts honor overrides and special moves', () => {
   assert.deepEqual(roll.getActiveLabelForMove({ id: 'reject_influence', label: 'none' }), { labelKey: 'none', source: 'none' });
 });
 
-test('condition penalties stack and cap at -3', () => {
+test('condition penalties use only their designated basic moves', () => {
+  const expectedMoves = {
+    afraid: ['directly_engage_a_threat'],
+    angry: ['comfort_or_support', 'pierce_the_mask'],
+    guilty: ['provoke_someone', 'assess_the_situation'],
+    hopeless: ['unleash_your_powers'],
+    insecure: ['defend_someone', 'reject_influence'],
+  };
+
+  for (const [condition, moveIds] of Object.entries(expectedMoves)) {
+    assert.deepEqual(data.gameData.system.conditions[condition].penalty_moves, moveIds);
+    resetState();
+    stateModule.state.conditions[condition] = true;
+    for (const moveId of moveIds) {
+      assert.deepEqual(roll.computeConditionPenalty(moveId), {
+        total: -2,
+        breakdown: [{ condition, value: -2 }],
+      });
+    }
+    for (const otherMove of Object.keys(data.gameData.basic_moves)) {
+      if (!moveIds.includes(otherMove)) assert.equal(roll.computeConditionPenalty(otherMove).total, 0);
+    }
+  }
+
+  resetState();
+  stateModule.state.conditions.insecure = true;
+  assert.equal(roll.computeConditionPenalty('reject_influence').total, -2);
+  const rejectContext = roll.getRollContext('reject_influence');
+  assert.equal(rejectContext.labelMod, 0);
+  assert.equal(rejectContext.penaltyInfo.total, -2);
+  assert.equal(rejectContext.totalModifier, -2);
+});
+
+test('active roll context combines modifiers without clamping the total', () => {
+  resetState();
+  stateModule.state.labels.danger = 99;
+  stateModule.state.conditions.afraid = true;
+
+  const context = roll.getRollContext('directly_engage_a_threat', {
+    forward: 1,
+    manualOngoing: 2,
+    otherMod: -1,
+    teamPool: 1,
+    wantSpendTeam: true,
+  });
+
+  assert.equal(context.labelMod, 3);
+  assert.equal(context.penaltyInfo.total, -2);
+  assert.equal(context.teamBonus, 1);
+  assert.equal(context.totalModifier, 4);
+
+  const uncappedContext = roll.getRollContext('directly_engage_a_threat', { otherMod: 100 });
+  assert.equal(uncappedContext.totalModifier, 101);
+});
+
+test('Take a Powerful Blow adds the number of marked Conditions and no Label', () => {
+  resetState();
+  stateModule.state.conditions = { afraid: true, angry: true, guilty: true, hopeless: true, insecure: true };
+
+  const context = roll.getRollContext('take_a_powerful_blow');
+
+  assert.equal(context.labelKey, 'conditions_count');
+  assert.equal(context.labelMod, 5);
+  assert.equal(context.totalModifier, 5);
+  assert.equal(roll.tierForTotal(7 + context.totalModifier), '10+');
+});
+
+test('condition penalty values stay flat at -2 with no aggregate cap', () => {
   resetState();
   stateModule.state.conditions.afraid = true;
-  assert.equal(roll.computeConditionPenalty('directly_engage_a_threat').total, -2);
-
   stateModule.state.conditions.hopeless = true;
-  assert.equal(roll.computeConditionPenalty('unleash_your_powers').total, -3);
-
-  const originalConditions = data.gameData.system.conditions;
+  const originalHopelessMoves = data.gameData.system.conditions.hopeless.penalty_moves;
+  const originalAfraidValue = data.gameData.system.conditions.afraid.penalty_value;
+  const originalHopelessValue = data.gameData.system.conditions.hopeless.penalty_value;
   try {
-    data.gameData.system.conditions = {
-      ...originalConditions,
-      cap_one: { name: 'Cap One', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_two: { name: 'Cap Two', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_three: { name: 'Cap Three', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_four: { name: 'Cap Four', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_five: { name: 'Cap Five', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_six: { name: 'Cap Six', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_seven: { name: 'Cap Seven', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_eight: { name: 'Cap Eight', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-      cap_nine: { name: 'Cap Nine', penalty_moves: ['cap_test_move'], penalty_value: -2 },
-    };
-
-    stateModule.state.conditions = {
-      cap_one: true,
-      cap_two: true,
-      cap_three: true,
-      cap_four: true,
-      cap_five: true,
-      cap_six: true,
-      cap_seven: true,
-      cap_eight: true,
-      cap_nine: true,
-    };
-
-    assert.equal(roll.computeConditionPenalty('cap_test_move').total, -3);
+    assert.equal(roll.computeConditionPenalty('unleash_your_powers').total, -2);
+    data.gameData.system.conditions.hopeless.penalty_moves = ['directly_engage_a_threat'];
+    data.gameData.system.conditions.afraid.penalty_value = -9;
+    data.gameData.system.conditions.hopeless.penalty_value = -7;
+    assert.equal(roll.computeConditionPenalty('directly_engage_a_threat').total, -4);
   } finally {
-    data.gameData.system.conditions = originalConditions;
+    data.gameData.system.conditions.hopeless.penalty_moves = originalHopelessMoves;
+    data.gameData.system.conditions.afraid.penalty_value = originalAfraidValue;
+    data.gameData.system.conditions.hopeless.penalty_value = originalHopelessValue;
   }
 });
 
@@ -154,6 +175,8 @@ test('shared helpers clamp and normalize safely', () => {
   assert.equal(mechanics.clampLabel(-5), LABEL_MIN);
   assert.equal(mechanics.clampLabel(NaN), 0);
   assert.equal(mechanics.clampLabel(Infinity), 0);
+  assert.equal(mechanics.clampLabel(LABEL_MIN), LABEL_MIN);
+  assert.equal(mechanics.clampLabel(LABEL_MAX), LABEL_MAX);
 
   const exported = stateModule.stateForExport();
   assert.equal(exported.version, 1);
@@ -231,4 +254,30 @@ test('constants helpers stay stable', () => {
   assert.equal(formatPlaybookId(''), '');
   assert.ok(Array.isArray(GM_SESSION1_PLAYBOOK_PROMPTS));
   assert.ok(BEACON_DRIVE_IDS instanceof Set);
+});
+
+test('sanitizeExternalState rejects non-objects and normalizes malformed fields', () => {
+  assert.throws(() => stateModule.sanitizeExternalState(null), /JSON object/);
+  assert.throws(() => stateModule.sanitizeExternalState([]), /JSON object/);
+
+  const normalized = stateModule.sanitizeExternalState({
+    version: 'Infinity',
+    labels: { danger: 'Infinity', freak: -100 },
+    conditions: { afraid: 'false' },
+    selectedMoves: ['valid', {}, null],
+    teamPool: '-5',
+    ongoingMod: 'not-a-number',
+    diceMode: 'unknown',
+    labelChoiceByBasicMove: [],
+  });
+
+  assert.equal(normalized.version, 0);
+  assert.equal(normalized.labels.danger, 0);
+  assert.equal(normalized.labels.freak, LABEL_MIN);
+  assert.equal(normalized.conditions.afraid, false);
+  assert.deepEqual(normalized.selectedMoves, ['valid']);
+  assert.equal(normalized.teamPool, 0);
+  assert.equal(normalized.ongoingMod, 0);
+  assert.equal(normalized.diceMode, 'virtual');
+  assert.deepEqual(normalized.labelChoiceByBasicMove, {});
 });

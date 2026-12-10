@@ -1,11 +1,13 @@
 import { state } from './state.js';
 import { gameData } from './data.js';
 import { SPECIAL_MOVES, BASIC_MOVE_LABEL_OVERRIDES } from './constants.js';
+import { clampLabel } from './utils.js';
+import { getMarkedConditionCount } from './mechanics.js';
 
 export function getMoveNameById(moveId) {
   if (!gameData) return moveId;
   if (gameData.basic_moves?.[moveId]?.name) return gameData.basic_moves[moveId].name;
-  if (moveId === 'reject_influence') return 'Reject Influence';
+  if (moveId === 'reject_influence') return "Reject Someone's Influence";
   if (moveId === 'take_a_powerful_blow') return 'Take a Powerful Blow';
   return moveId;
 }
@@ -39,18 +41,12 @@ export function computeConditionPenalty(actionId) {
     const c = conds[key];
     const moves = c?.penalty_moves || [];
     if (moves.includes(actionId)) {
-      const v = Number(c?.penalty_value ?? -2);
-      total += v;
-      breakdown.push({ condition: key, value: v });
+      total -= 2;
+      breakdown.push({ condition: key, value: -2 });
     }
   }
 
-  const capped = Math.max(-3, Math.min(3, total));
-  if (capped !== total) {
-    breakdown.push({ condition: 'penalty cap', value: capped - total });
-  }
-
-  return { total: capped, breakdown };
+  return { total, breakdown };
 }
 
 export function computeMoveBonuses(actionId) {
@@ -147,7 +143,7 @@ export function getActiveLabelForMove(move) {
   const choices = [...baseChoices];
 
   // Soldier: when acting on orders, you can use Soldier instead of the normal label.
-  const canOfferSoldier = state.playbook === 'the_soldier' && base !== 'none' && base !== 'conditions_count' && base !== 'soldier';
+  const canOfferSoldier = state.playbook === 'the_soldier' && base !== 'none' && base !== 'soldier';
   if (canOfferSoldier && !choices.includes('soldier')) choices.push('soldier');
 
   const picked = state.labelChoiceByBasicMove?.[move.id];
@@ -161,6 +157,73 @@ export function getActiveLabelForMove(move) {
   if (bullDefenderRole) return { labelKey, source: labelKey === base ? 'base' : 'bull:heart_defender' };
   if (bullEnablerRole) return { labelKey, source: labelKey === base ? 'base' : 'bull:heart_enabler' };
   return { labelKey, source: 'base' };
+}
+
+export function getRollContext(actionId, {
+  forward = 0,
+  manualOngoing = state.ongoingMod,
+  otherMod = 0,
+  bullHeartBonus = 0,
+  teamPool = state.teamPool,
+  wantSpendTeam = false,
+  wantPlus2 = false,
+} = {}) {
+  const move = getMoveById(actionId);
+  if (!move) return null;
+
+  const { labelKey } = getActiveLabelForMove(move);
+  const labelMod = labelKey === 'conditions_count'
+    ? getMarkedConditionCount()
+    : (labelKey === 'none' ? 0 : clampLabel(Number(state.labels[labelKey] ?? 0)));
+
+  const penaltyInfo = computeConditionPenalty(actionId);
+  const bonusInfo = computeMoveBonuses(actionId);
+  const ongoingInfo = computeOngoingBonuses();
+  const normalizedForward = Number(forward) || 0;
+  const normalizedManualOngoing = Number(manualOngoing) || 0;
+  const ongoing = normalizedManualOngoing + ongoingInfo.total;
+  const normalizedOtherMod = Number(otherMod) || 0;
+  const normalizedBullHeartBonus = Number(bullHeartBonus) || 0;
+  const normalizedTeamPool = Math.max(0, Number(teamPool) || 0);
+
+  const hasTroublemaker = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('troublemaker');
+  const hasWontLetYouDown = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('wont_let_you_down');
+  const usePlus2 = Boolean(wantPlus2) && (hasTroublemaker || hasWontLetYouDown);
+  const desiredTeamBonus = usePlus2 ? 2 : 1;
+  const teamCost = usePlus2 && hasWontLetYouDown && !hasTroublemaker ? 2 : 1;
+  const spendTeam = Boolean(wantSpendTeam) && normalizedTeamPool >= teamCost;
+  const teamBonus = spendTeam ? desiredTeamBonus : 0;
+
+  const totalModifier = labelMod
+    + penaltyInfo.total
+    + bonusInfo.total
+    + ongoing
+    + normalizedForward
+    + teamBonus
+    + normalizedBullHeartBonus
+    + normalizedOtherMod;
+
+  return {
+    actionId,
+    move,
+    labelKey,
+    labelMod,
+    penaltyInfo,
+    bonusInfo,
+    forward: normalizedForward,
+    ongoingInfo,
+    manualOngoing: normalizedManualOngoing,
+    ongoing,
+    otherMod: normalizedOtherMod,
+    bullHeartBonus: normalizedBullHeartBonus,
+    teamPool: normalizedTeamPool,
+    wantSpendTeam: Boolean(wantSpendTeam),
+    desiredTeamBonus,
+    teamCost,
+    spendTeam,
+    teamBonus,
+    totalModifier,
+  };
 }
 
 export function roll2d6() {

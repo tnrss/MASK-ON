@@ -26,7 +26,7 @@ function getPlaybookRollMovesSelected() {
 }
 
 function renderActionSelector() {
-  ctx.els.actionSelector.innerHTML = '';
+  ctx.els.actionSelector.replaceChildren();
   if (!gameData) return;
 
   const addGroup = (label, items) => {
@@ -62,13 +62,13 @@ function renderActionSelector() {
 function renderOverrideArea(move) {
   if (!move) {
     ctx.els.overrideArea.hidden = true;
-    ctx.els.overrideArea.innerHTML = '';
+    ctx.els.overrideArea.replaceChildren();
     return;
   }
 
   if (move.id === 'take_a_powerful_blow' || move.id === 'reject_influence') {
     ctx.els.overrideArea.hidden = true;
-    ctx.els.overrideArea.innerHTML = '';
+    ctx.els.overrideArea.replaceChildren();
     return;
   }
 
@@ -102,12 +102,12 @@ function renderOverrideArea(move) {
 
   if (!showLabelSelector && !showBullHeartToggle) {
     ctx.els.overrideArea.hidden = true;
-    ctx.els.overrideArea.innerHTML = '';
+    ctx.els.overrideArea.replaceChildren();
     return;
   }
 
   ctx.els.overrideArea.hidden = false;
-  ctx.els.overrideArea.innerHTML = '';
+  ctx.els.overrideArea.replaceChildren();
 
   const title = document.createElement('div');
   title.className = 'title';
@@ -273,7 +273,10 @@ function renderPreRoll() {
   const actionId = getSelectedActionId();
   const ctx = getRollContext(actionId);
   if (!ctx) {
-    ctx.els.preRoll.innerHTML = '<div class="muted">Select an action to see the math.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'muted';
+    empty.textContent = 'Select an action to see the math.';
+    ctx.els.preRoll.replaceChildren(empty);
     return;
   }
 
@@ -319,7 +322,7 @@ function renderPreRoll() {
   const pre = document.createElement('pre');
   pre.textContent = `${parts.filter(Boolean).join('\n')}\n\n${formula}`;
 
-  ctx.els.preRoll.innerHTML = '';
+  ctx.els.preRoll.replaceChildren();
   ctx.els.preRoll.appendChild(pre);
 }
 
@@ -465,7 +468,7 @@ function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
   mod.textContent = `${ctx.totalModifier >= 0 ? '+' : ''}${ctx.totalModifier}`;
   diceVisual.appendChild(mod);
 
-  ctx.els.resolution.innerHTML = '';
+  ctx.els.resolution.replaceChildren();
   ctx.els.resolution.appendChild(headline);
   if (diceVisual.children.length) ctx.els.resolution.appendChild(diceVisual);
   ctx.els.resolution.appendChild(pre);

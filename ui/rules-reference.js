@@ -26,7 +26,7 @@ function makeMoveDetails(m) {
 
 export function renderRulesReferencePanel({ gameData, rulesReference }) {
   if (!gameData || !rulesReference) return;
-  rulesReference.innerHTML = '';
+  rulesReference.replaceChildren();
 
   const basics = document.createElement('details');
   basics.open = true;
@@ -53,7 +53,7 @@ export function renderRulesReferencePanel({ gameData, rulesReference }) {
 
 export function renderGmReferencePanel({ gameData, gmReference, gmCoreSections, gmHardMoveExamples }) {
   if (!gameData || !gmReference) return;
-  gmReference.innerHTML = '';
+  gmReference.replaceChildren();
 
   const basics = document.createElement('details');
   basics.open = true;

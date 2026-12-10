@@ -21,13 +21,9 @@ MASK-ON is a local-first smart character sheet and roll calculator for Masks: A 
 
 ## Run locally
 
-This project is static HTML/CSS/JS, so there are two easy ways to run it.
+This project is static HTML/CSS/JS and must be served over HTTP so the app can load its game data.
 
-### Option 1: Open directly
-
-Open index.html in your browser.
-
-### Option 2: Serve locally (recommended)
+### Serve locally
 
 From the project folder:
 
@@ -81,7 +77,7 @@ Then run with one of the local methods above.
 
 ## Third-party PDF files
 
-This repository does not redistribute Masks rulebook/playbook PDFs.
+PDF files are excluded from Git. Add your legally obtained Masks rulebook/playbook PDFs locally as needed.
 
 - Put your legally obtained rules PDFs in rules/
 - Put your legally obtained playbook PDFs in playbooks/

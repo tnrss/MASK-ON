@@ -16,6 +16,4 @@
 __pycache__/
 *.pyc
 
-# PDFs excluded — add back if repo is private and you own the files
-# playbooks/*.pdf
-# rules/*.pdf
+*.pdf

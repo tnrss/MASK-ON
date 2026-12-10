@@ -1,19 +1,89 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /sessions/{code} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update, delete: if request.auth != null && request.auth.uid == resource.data.gmDeviceId;
+    function signedIn() {
+      return request.auth != null;
+    }
 
-      match /players/{deviceId} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null && request.auth.uid == deviceId;
+    function sessionPath(code) {
+      return /databases/$(database)/documents/sessions/$(code);
+    }
+
+    function isSessionGm(code) {
+      return signedIn()
+        && exists(sessionPath(code))
+        && get(sessionPath(code)).data.gmDeviceId == request.auth.uid;
+    }
+
+    function isSessionParticipant(code) {
+      return signedIn()
+        && exists(sessionPath(code))
+        && (get(sessionPath(code)).data.gmDeviceId == request.auth.uid
+          || exists(/databases/$(database)/documents/sessions/$(code)/players/$(request.auth.uid)));
+    }
+
+    function isActiveSession(code) {
+      return signedIn()
+        && exists(sessionPath(code))
+        && get(sessionPath(code)).data.status == 'active';
+    }
+
+    match /sessions/{code} {
+      allow get: if isSessionParticipant(code);
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['gmDeviceId', 'sessionName', 'status', 'createdAt'])
+        && request.resource.data.gmDeviceId == request.auth.uid
+        && request.resource.data.status == 'active';
+      allow update: if isSessionGm(code)
+        && request.resource.data.gmDeviceId == resource.data.gmDeviceId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'endedAt'])
+        && request.resource.data.status == 'ended';
+      allow delete: if isSessionGm(code);
+
+      match /players/{playerId} {
+        allow get, list: if isSessionParticipant(code);
+        allow create, update: if signedIn()
+          && request.auth.uid == playerId
+          && isActiveSession(code)
+          && request.resource.data.keys().hasOnly([
+            'displayName', 'playbookName', 'labels', 'conditions',
+            'potentialTrack', 'teamPool', 'lastSeen'
+          ])
+          && request.resource.data.keys().hasAll([
+            'displayName', 'playbookName', 'labels', 'conditions',
+            'potentialTrack', 'teamPool', 'lastSeen'
+          ])
+          && request.resource.data.displayName is string
+          && request.resource.data.playbookName is string
+          && request.resource.data.labels is map
+          && request.resource.data.conditions is map
+          && request.resource.data.potentialTrack is list
+          && request.resource.data.potentialTrack.size() <= 5
+          && request.resource.data.teamPool is number
+          && request.resource.data.lastSeen is timestamp;
+        allow delete: if signedIn() && request.auth.uid == playerId;
       }
 
       match /events/{eventId} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null;
+        allow get, list: if isSessionParticipant(code);
+        allow create: if isSessionParticipant(code)
+          && request.resource.data.fromDeviceId == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'type', 'fromDeviceId', 'fromDisplayName', 'data', 'timestamp'
+          ])
+          && request.resource.data.fromDisplayName is string
+          && request.resource.data.data is map
+          && request.resource.data.timestamp is timestamp
+          && ((request.resource.data.type == 'roll'
+              && request.resource.data.data.keys().hasOnly([
+                'moveName', 'total', 'tier', 'diceSum', 'modifier'
+              ]))
+            || (request.resource.data.type == 'gm_broadcast'
+              && isSessionGm(code)
+              && request.resource.data.data.keys().hasOnly(['message'])
+              && request.resource.data.data.message is string));
+        allow update, delete: if false;
       }
     }
   }

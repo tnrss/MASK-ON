@@ -30,6 +30,22 @@ import {
   D6_FACE_WORD,
 } from './constants.js';
 import { gameData, setGameData } from './data.js';
+import {
+  state,
+  DEFAULT_STATE,
+  setState,
+  sanitizeExternalState,
+  stateForExport,
+  ensurePlaybookDataDefaults,
+} from './state.js';
+import { clampLabel, isPlainObject, getMarkedConditionCount, safeFilename } from './mechanics.js';
+import {
+  getMoveNameById,
+  getRollContext as buildRollContext,
+  roll2d6,
+  tierForTotal,
+  badgeForTier,
+} from './roll.js';
 import { renderRulesReferencePanel, renderGmReferencePanel } from './ui/rules-reference.js';
 import { initUiContext } from './ui/context.js';
 import { renderGmTools } from './ui/gm-tools.js';
@@ -49,108 +65,6 @@ import {
   getStoredSessionHint,
 } from './session.js';
 
-let state = {
-  characterName: 'New Character',
-  heroName: '',
-  realName: '',
-  look: '',
-  abilitiesText: '',
-  backstoryAnswers: ['', '', '', '', ''],
-  teamHistory: '',
-  relationshipsText: '',
-  influenceNotes: '',
-  potentialTrack: [false, false, false, false, false],
-  advancements: { standard: [], adult: [] },
-  advancementsExtraByPlaybook: {},
-  playbook: '',
-  labels: {
-    danger: 0,
-    freak: 0,
-    savior: 0,
-    superior: 0,
-    mundane: 0,
-    soldier: 0,
-  },
-  conditions: {
-    afraid: false,
-    angry: false,
-    guilty: false,
-    hopeless: false,
-    insecure: false,
-  },
-  selectedMoves: [],
-  notes: '',
-  diceMode: 'virtual',
-  teamPool: 0,
-  ongoingMod: 0,
-  // per-basic-move label overrides (only used when an override is available)
-  labelChoiceByBasicMove: {},
-
-  // Playbook edge-case state
-  creation: { playbookId: '', addOneLabel: 'danger', addOneDone: true },
-  beacon: { activeDriveIds: [], struckDriveIds: [], strikeReward: 'potential' },
-
-  brain: { shameType: '', amendsMade: false },
-  bull: { love: '', rival: '', roles: ['Defender'], heartTarget: false },
-
-  doomed: {
-    nemesis: '',
-    doomTrack: [false, false, false, false, false],
-    doomsigns: { darkVisions: false, infinitePowers: false, portal: false, custom: [] },
-    sanctuary: { features: ['', '', ''], downsides: ['', ''] },
-  },
-
-  harbinger: {
-    connections: [{ name: '', futureRole: '' }, { name: '', futureRole: '' }, { name: '', futureRole: '' }, { name: '', futureRole: '' }],
-    notes: '',
-    futureStudiesActive: false,
-  },
-  innocent: { futureSelf: '', timePeriod: 'gold_generation', futureSteps: [], struckSteps: [] },
-  janus: {
-    secretIdentity: '',
-    obligations: [{ name: '', boxes: [false, false, false, false] }, { name: '', boxes: [false, false, false, false] }, { name: '', boxes: [false, false, false, false] }],
-    gameFaceActive: false,
-  },
-  joined: {
-    otherHalf: '',
-    influence: 'more',
-    copiedPartner: false,
-    shifted: false,
-    bonds: ['two_of_a_kind'],
-    distinctions: [],
-  },
-
-  legacy: { name: '', members: ['', ''] },
-  newborn: {
-    lessons: [{ text: '' }, { text: '' }, { text: '' }, { text: '' }],
-    creator: '',
-    creatorSupport: [false, false, false, false],
-  },
-
-  nova: { burn: 0, flares: [] },
-  protege: { mentor: '', resources: [false, false, false, false, false] },
-  reformed: { obligations: [] },
-  nomad: { pastFactions: [], influenceGivenOut: 0 },
-  soldier: { personalOngoing: false, resourcesOngoing: false },
-
-  scion: { respectTracks: [] },
-  star: {
-    audience: {
-      loves: {
-        just_like_them: false,
-        stunning_unique_beautiful: false,
-        dangerous_bad_seed: false,
-        charming_well_spoken_smart: false,
-        noble_warrior_for_justice: false,
-        firebrand_rabble_rouser: false,
-      },
-      advantages: [],
-      demands: [],
-    },
-  },
-};
-
-const DEFAULT_STATE = JSON.parse(JSON.stringify(state));
 const TOAST_DEFAULT_MS = 3000;
 
 let toastTimerSeq = 0;
@@ -723,58 +637,6 @@ async function handleLeaveCurrentSession() {
   showToast('Disconnected from live session.');
 }
 
-function clampLabel(n) {
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(LABEL_MIN, Math.min(LABEL_MAX, n));
-}
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function sanitizeExternalState(parsed) {
-  if (!isPlainObject(parsed)) throw new Error('Character file must contain a JSON object at the top level.');
-
-  const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
-  const next = { ...base, ...parsed };
-
-  next.version = Number.isFinite(Number(parsed.version)) ? Number(parsed.version) : 0;
-
-  next.labels = { ...base.labels, ...(isPlainObject(parsed.labels) ? parsed.labels : {}) };
-  for (const k of Object.keys(base.labels)) {
-    next.labels[k] = clampLabel(Number(next.labels[k]));
-  }
-
-  next.conditions = { ...base.conditions, ...(isPlainObject(parsed.conditions) ? parsed.conditions : {}) };
-  for (const c of Object.keys(base.conditions)) {
-    next.conditions[c] = Boolean(next.conditions[c]);
-  }
-
-  next.selectedMoves = Array.isArray(parsed.selectedMoves)
-    ? parsed.selectedMoves.filter((x) => typeof x === 'string')
-    : [];
-
-  next.teamPool = Math.max(0, Math.floor(Number(parsed.teamPool ?? 0) || 0));
-  next.ongoingMod = Number.isFinite(Number(parsed.ongoingMod)) ? Number(parsed.ongoingMod) : 0;
-  next.playbook = typeof parsed.playbook === 'string' ? parsed.playbook : '';
-  next.diceMode = parsed.diceMode === 'manual' ? 'manual' : 'virtual';
-  next.labelChoiceByBasicMove = isPlainObject(parsed.labelChoiceByBasicMove) ? parsed.labelChoiceByBasicMove : {};
-
-  ensurePlaybookDataDefaults(next);
-
-  if (next.version > STATE_SCHEMA_VERSION) {
-    setStatus(`Loaded newer character schema v${next.version}. Some fields may be ignored.`);
-  }
-
-  return next;
-}
-
-function stateForExport() {
-  const out = JSON.parse(JSON.stringify(state));
-  out.version = STATE_SCHEMA_VERSION;
-  return out;
-}
-
 function resetStateForPlaybookSwitch() {
   state.selectedMoves = [];
   state.labelChoiceByBasicMove = {};
@@ -1066,7 +928,7 @@ function applyPlaybookMoveSelectionPolicy({ persist = false } = {}) {
 }
 
 function resetCharacterState() {
-  state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  setState(JSON.parse(JSON.stringify(DEFAULT_STATE)));
 
   if (gameData) {
     const playbookIds = Object.keys(gameData.playbooks || {});
@@ -1159,516 +1021,15 @@ function wireLayoutEvents() {
   }
 }
 
-function ensurePlaybookDataDefaults(target) {
-  if (!target || typeof target !== 'object') return;
-
-  const normalizeChecklist = (arr) => {
-    if (!Array.isArray(arr)) return [];
-    return arr
-      .map((x) => {
-        if (typeof x === 'string') return { text: x, checked: false };
-        return { text: (x?.text ?? '').toString(), checked: Boolean(x?.checked) };
-      })
-      .filter((x) => x.text.trim().length > 0 || x.checked);
-  };
-
-  const normalizeFixedChecklist = (arr, count) => {
-    const src = Array.isArray(arr) ? arr : [];
-    const mapped = src
-      .map((x) => {
-        if (typeof x === 'string') return { text: x, checked: false };
-        return { text: (x?.text ?? '').toString(), checked: Boolean(x?.checked) };
-      })
-      .slice(0, count);
-
-    while (mapped.length < count) mapped.push({ text: '', checked: false });
-    return mapped;
-  };
-
-  if (typeof target.realName !== 'string') target.realName = '';
-  if (typeof target.look !== 'string') target.look = '';
-  if (typeof target.abilitiesText !== 'string') target.abilitiesText = '';
-
-  if (!Array.isArray(target.backstoryAnswers)) target.backstoryAnswers = ['', '', '', '', ''];
-  while (target.backstoryAnswers.length < 5) target.backstoryAnswers.push('');
-  target.backstoryAnswers = target.backstoryAnswers.slice(0, 5).map((x) => (x ?? '').toString());
-
-  if (typeof target.teamHistory !== 'string') target.teamHistory = '';
-  if (typeof target.relationshipsText !== 'string') target.relationshipsText = '';
-  if (typeof target.influenceNotes !== 'string') target.influenceNotes = '';
-
-  const og = Number(target.ongoingMod);
-  target.ongoingMod = Number.isFinite(og) ? og : 0;
-
-  if (!Array.isArray(target.potentialTrack)) target.potentialTrack = [false, false, false, false, false];
-  while (target.potentialTrack.length < 5) target.potentialTrack.push(false);
-  target.potentialTrack = target.potentialTrack.slice(0, 5).map((x) => Boolean(x));
-
-  const legacyAdv = target.advancements && typeof target.advancements === 'object' ? target.advancements : {};
-  target.advancements = {
-    standard: Array.isArray(legacyAdv.standard) ? legacyAdv.standard.map(Boolean) : [],
-    adult: Array.isArray(legacyAdv.adult) ? legacyAdv.adult.map(Boolean) : [],
-  };
-
-  while (target.advancements.standard.length < STANDARD_ADVANCEMENTS.length) target.advancements.standard.push(false);
-  target.advancements.standard = target.advancements.standard.slice(0, STANDARD_ADVANCEMENTS.length);
-
-  while (target.advancements.adult.length < ADULT_ADVANCEMENTS.length) target.advancements.adult.push(false);
-  target.advancements.adult = target.advancements.adult.slice(0, ADULT_ADVANCEMENTS.length);
-
-  if (!target.advancementsExtraByPlaybook || typeof target.advancementsExtraByPlaybook !== 'object' || Array.isArray(target.advancementsExtraByPlaybook)) {
-    target.advancementsExtraByPlaybook = {};
-  }
-
-  for (const [pbId, items] of Object.entries(PLAYBOOK_ADVANCEMENT_EXTRAS)) {
-    const existing = normalizeChecklist(target.advancementsExtraByPlaybook[pbId]);
-    const existingByLower = new Map(existing.map((x) => [(x.text || '').toLowerCase(), Boolean(x.checked)]));
-    const canonicalLower = new Set(items.map((t) => (t || '').toLowerCase()));
-
-    const merged = items.map((text) => ({
-      text,
-      checked: Boolean(existingByLower.get((text || '').toLowerCase())),
-    }));
-
-    // Preserve any additional user-entered items (if present) after the canonical list.
-    for (const ex of existing) {
-      const key = (ex.text || '').toLowerCase();
-      if (!key.trim() || canonicalLower.has(key)) continue;
-      merged.push({ text: ex.text, checked: Boolean(ex.checked) });
-    }
-
-    target.advancementsExtraByPlaybook[pbId] = merged;
-  }
-
-  target.creation = {
-    playbookId: target.playbook || '',
-    addOneLabel: 'danger',
-    addOneDone: true,
-    ...(target.creation && typeof target.creation === 'object' ? target.creation : {}),
-  };
-  if (typeof target.creation.playbookId !== 'string') target.creation.playbookId = target.playbook || '';
-  if (typeof target.creation.addOneLabel !== 'string') target.creation.addOneLabel = 'danger';
-  target.creation.addOneDone = Boolean(target.creation.addOneDone);
-
-  // Beacon: Drives (fixed list, mark 4 at a time, strike when fulfilled)
-  const legacyBeacon = target.beacon && typeof target.beacon === 'object' ? target.beacon : {};
-  const legacyDrives = normalizeChecklist(legacyBeacon.drives);
-
-  target.beacon = {
-    activeDriveIds: [],
-    struckDriveIds: [],
-    strikeReward: 'potential',
-    ...(legacyBeacon && typeof legacyBeacon === 'object' ? legacyBeacon : {}),
-  };
-
-  if (!Array.isArray(target.beacon.activeDriveIds)) target.beacon.activeDriveIds = [];
-  if (!Array.isArray(target.beacon.struckDriveIds)) target.beacon.struckDriveIds = [];
-  if (typeof target.beacon.strikeReward !== 'string') target.beacon.strikeReward = 'potential';
-
-  // Migrate legacy freeform drives -> activeDriveIds (best-effort text match)
-  if (legacyDrives.length > 0 && target.beacon.activeDriveIds.length === 0 && target.beacon.struckDriveIds.length === 0) {
-    const byLower = new Map(BEACON_DRIVES.map((d) => [d.text.toLowerCase(), d.id]));
-    const active = [];
-    for (const item of legacyDrives) {
-      if (!item.checked) continue;
-      const id = byLower.get((item.text || '').toLowerCase());
-      if (id && !active.includes(id)) active.push(id);
-    }
-    target.beacon.activeDriveIds = active.slice(0, 4);
-  }
-
-  // Normalize + dedupe + enforce invariants
-  target.beacon.activeDriveIds = Array.from(new Set(target.beacon.activeDriveIds.filter((id) => BEACON_DRIVE_IDS.has(id)))).slice(0, 4);
-  target.beacon.struckDriveIds = Array.from(new Set(target.beacon.struckDriveIds.filter((id) => BEACON_DRIVE_IDS.has(id))));
-  target.beacon.activeDriveIds = target.beacon.activeDriveIds.filter((id) => !target.beacon.struckDriveIds.includes(id));
-
-  if (target.beacon.strikeReward === 'influence') target.beacon.strikeReward = 'take_influence';
-  if (!['potential', 'clear_condition', 'take_influence'].includes(target.beacon.strikeReward)) target.beacon.strikeReward = 'potential';
-
-  // Brain (AEGIS): Shame
-  const legacyBrain = target.brain && typeof target.brain === 'object' ? target.brain : {};
-  target.brain = {
-    shameType: '',
-    amendsMade: false,
-  };
-  if (typeof legacyBrain.shameType === 'string') target.brain.shameType = legacyBrain.shameType;
-  if (typeof legacyBrain.shame === 'string' && !target.brain.shameType) target.brain.shameType = legacyBrain.shame;
-  if (typeof target.brainShame === 'string' && !target.brain.shameType) target.brain.shameType = target.brainShame;
-
-  target.brain.shameType = (target.brain.shameType ?? '').toString();
-  target.brain.amendsMade = Boolean(legacyBrain.amendsMade);
-
-  const legacyBull = target.bull && typeof target.bull === 'object' ? target.bull : {};
-  const legacyBullRole = typeof legacyBull.role === 'string'
-    ? legacyBull.role
-    : (typeof target.bullRole === 'string' ? target.bullRole : '');
-
-  target.bull = {
-    love: '',
-    rival: '',
-    roles: [],
-    heartTarget: false,
-    ...legacyBull,
-  };
-
-  target.bull.love = (target.bull.love ?? '').toString();
-  target.bull.rival = (target.bull.rival ?? '').toString();
-  target.bull.heartTarget = Boolean(target.bull.heartTarget);
-
-  const allowedBullRoles = new Set(['Defender', 'Friend', 'Listener', 'Enabler']);
-  let rolesRaw = [];
-  if (Array.isArray(target.bull.roles)) {
-    rolesRaw = target.bull.roles;
-  } else if (legacyBullRole) {
-    rolesRaw = [legacyBullRole];
-  }
-
-  const roles = rolesRaw
-    .map((x) => (x ?? '').toString())
-    .filter((x) => allowedBullRoles.has(x));
-
-  target.bull.roles = Array.from(new Set(roles.length ? roles : ['Defender']));
-
-  // Doomed: Nemesis, Doom Track, Doomsigns, Sanctuary
-  const legacyDoomed = target.doomed && typeof target.doomed === 'object' ? target.doomed : {};
-
-  const legacyDoomsignItems = normalizeChecklist(legacyDoomed.doomsigns);
-  const legacySanctuary = legacyDoomed.sanctuary && typeof legacyDoomed.sanctuary === 'object' ? legacyDoomed.sanctuary : {};
-
-  target.doomed = {
-    nemesis: (legacyDoomed.nemesis ?? '').toString(),
-    doomTrack: Array.isArray(legacyDoomed.doomTrack) ? legacyDoomed.doomTrack.slice(0, 5).map(Boolean) : [false, false, false, false, false],
-    doomsigns: {
-      darkVisions: Boolean(legacyDoomed.doomsigns?.darkVisions),
-      infinitePowers: Boolean(legacyDoomed.doomsigns?.infinitePowers),
-      portal: Boolean(legacyDoomed.doomsigns?.portal),
-      custom: Array.isArray(legacyDoomed.doomsigns?.custom) ? legacyDoomed.doomsigns.custom.map((x) => (x ?? '').toString()).filter((s) => s.trim()) : [],
-    },
-    sanctuary: {
-      features: Array.isArray(legacySanctuary.features) ? legacySanctuary.features.map((x) => (x ?? '').toString()).slice(0, 3) : [],
-      downsides: Array.isArray(legacySanctuary.downsides) ? legacySanctuary.downsides.map((x) => (x ?? '').toString()).slice(0, 2) : [],
-      notes: (legacySanctuary.notes ?? legacySanctuary.details ?? '').toString(),
-    },
-  };
-
-  while (target.doomed.doomTrack.length < 5) target.doomed.doomTrack.push(false);
-
-  // Migrate legacy doomsigns checklist into fixed doomsigns + custom list
-  if (legacyDoomsignItems.length > 0) {
-    const byLower = new Map(DOOMED_DOOMSIGNS.map((d) => [d.label.toLowerCase(), d.key]));
-    for (const item of legacyDoomsignItems) {
-      const t = (item.text ?? '').toString().trim();
-      if (!t) continue;
-      if (!item.checked) continue;
-      const k = byLower.get(t.toLowerCase());
-      if (k && k in target.doomed.doomsigns) {
-        target.doomed.doomsigns[k] = true;
-      } else {
-        target.doomed.doomsigns.custom.push(t);
-      }
-    }
-    target.doomed.doomsigns.custom = Array.from(new Set(target.doomed.doomsigns.custom.map((s) => s.trim()).filter(Boolean)));
-  }
-
-  // Normalize sanctuary slots
-  while (target.doomed.sanctuary.features.length < 3) target.doomed.sanctuary.features.push('');
-  target.doomed.sanctuary.features = target.doomed.sanctuary.features.slice(0, 3);
-  while (target.doomed.sanctuary.downsides.length < 2) target.doomed.sanctuary.downsides.push('');
-  target.doomed.sanctuary.downsides = target.doomed.sanctuary.downsides.slice(0, 2);
-
-  // Harbinger: Connecting the Dots (4 connections)
-  const legacyHarbinger = target.harbinger && typeof target.harbinger === 'object' ? target.harbinger : {};
-  const legacyNotes = (legacyHarbinger.notes ?? legacyHarbinger.connectingDots ?? '').toString();
-  const rawConnections = Array.isArray(legacyHarbinger.connections) ? legacyHarbinger.connections : [];
-
-  target.harbinger = {
-    connections: rawConnections
-      .slice(0, 4)
-      .map((c) => ({ name: (c?.name ?? '').toString(), futureRole: (c?.futureRole ?? '').toString() })),
-    notes: legacyNotes,
-    futureStudiesActive: Boolean(legacyHarbinger.futureStudiesActive),
-  };
-  while (target.harbinger.connections.length < 4) target.harbinger.connections.push({ name: '', futureRole: '' });
-
-  const legacyInnocent = target.innocent && typeof target.innocent === 'object' ? target.innocent : {};
-  const validInnocentPeriods = new Set(INNOCENT_TIME_PERIODS.map((x) => x.key));
-  const validInnocentSteps = new Set(INNOCENT_FUTURE_STEPS.map((x) => x.key));
-
-  target.innocent = {
-    futureSelf: (legacyInnocent.futureSelf ?? '').toString(),
-    timePeriod: validInnocentPeriods.has((legacyInnocent.timePeriod ?? '').toString())
-      ? legacyInnocent.timePeriod
-      : 'gold_generation',
-    futureSteps: Array.from(new Set((Array.isArray(legacyInnocent.futureSteps) ? legacyInnocent.futureSteps : [])
-      .map((x) => (x ?? '').toString())
-      .filter((k) => validInnocentSteps.has(k)))).slice(0, 5),
-    struckSteps: Array.from(new Set((Array.isArray(legacyInnocent.struckSteps) ? legacyInnocent.struckSteps : [])
-      .map((x) => (x ?? '').toString())
-      .filter((k) => validInnocentSteps.has(k)))),
-  };
-
-  // Backward compatibility for older single-text field imports.
-  if (!target.innocent.futureSteps.length && typeof legacyInnocent.knownStep === 'string') {
-    const step = legacyInnocent.knownStep.toString();
-    if (validInnocentSteps.has(step)) target.innocent.futureSteps = [step];
-  }
-
-  target.innocent.struckSteps = target.innocent.struckSteps.filter((k) => target.innocent.futureSteps.includes(k));
-
-  const validPathReplacementKeys = new Set(INNOCENT_PATH_REPLACEMENTS.map((r) => r.key));
-  target.innocent.pathReplacements = Array.from(new Set(
-    (Array.isArray(legacyInnocent.pathReplacements) ? legacyInnocent.pathReplacements : [])
-      .map((x) => (x ?? '').toString())
-      .filter((k) => validPathReplacementKeys.has(k)),
-  ));
-  target.innocent.isNpcAntagonist = Boolean(legacyInnocent.isNpcAntagonist);
-
-  const normalizeBoxes4 = (boxes) => {
-    if (!Array.isArray(boxes)) return [false, false, false, false];
-    const out = boxes.slice(0, 4).map(Boolean);
-    while (out.length < 4) out.push(false);
-    return out;
-  };
-
-  target.janus = {
-    secretIdentity: '',
-    obligations: [],
-    gameFaceActive: false,
-    ...(target.janus && typeof target.janus === 'object' ? target.janus : {}),
-  };
-  target.janus.secretIdentity = (target.janus.secretIdentity ?? '').toString();
-  if (!Array.isArray(target.janus.obligations)) target.janus.obligations = [];
-  target.janus.gameFaceActive = Boolean(target.janus.gameFaceActive);
-  target.janus.obligations = target.janus.obligations
-    .map((o) => ({ name: (o?.name ?? '').toString(), boxes: normalizeBoxes4(o?.boxes) }))
-    .slice(0, 3);
-  while (target.janus.obligations.length < 3) target.janus.obligations.push({ name: '', boxes: [false, false, false, false] });
-
-  target.joined = {
-    otherHalf: '',
-    influence: 'more',
-    copiedPartner: false,
-    shifted: false,
-    bonds: ['two_of_a_kind'],
-    distinctions: [],
-    ...(target.joined && typeof target.joined === 'object' ? target.joined : {}),
-  };
-  target.joined.otherHalf = (target.joined.otherHalf ?? '').toString();
-  target.joined.influence = target.joined.influence === 'less' ? 'less' : 'more';
-  target.joined.copiedPartner = Boolean(target.joined.copiedPartner);
-  target.joined.shifted = Boolean(target.joined.shifted);
-
-  const validJoinedBonds = new Set(JOINED_BONDS.map((x) => x.key));
-  const validJoinedDistinctions = new Set(JOINED_DISTINCTIONS.map((x) => x.key));
-
-  const joinedBonds = Array.isArray(target.joined.bonds)
-    ? Array.from(new Set(target.joined.bonds.map((x) => (x ?? '').toString()).filter((k) => validJoinedBonds.has(k))))
-    : [];
-  if (!joinedBonds.includes('two_of_a_kind')) joinedBonds.unshift('two_of_a_kind');
-  target.joined.bonds = joinedBonds;
-
-  target.joined.distinctions = Array.isArray(target.joined.distinctions)
-    ? Array.from(new Set(target.joined.distinctions.map((x) => (x ?? '').toString()).filter((k) => validJoinedDistinctions.has(k))))
-    : [];
-
-  // Legacy (playbook): Legacy track
-  const legacyLegacy = target.legacy && typeof target.legacy === 'object' ? target.legacy : {};
-  const membersRaw = Array.isArray(legacyLegacy.members) ? legacyLegacy.members : (Array.isArray(legacyLegacy.legacyMembers) ? legacyLegacy.legacyMembers : []);
-
-  target.legacy = {
-    name: (legacyLegacy.name ?? legacyLegacy.legacyName ?? '').toString(),
-    members: membersRaw.map((x) => (x ?? '').toString()).slice(0, 4),
-  };
-  while (target.legacy.members.length < 2) target.legacy.members.push('');
-
-  // Newborn: Lessons (4 fixed slots)
-  const legacyNewborn = target.newborn && typeof target.newborn === 'object' ? target.newborn : {};
-  const rawLessons = Array.isArray(legacyNewborn.lessons) ? legacyNewborn.lessons : [];
-
-  target.newborn = {
-    lessons: rawLessons
-      .slice(0, 4)
-      .map((x) => ({ text: (x?.text ?? x?.lesson ?? x?.mentor ?? x?.teacher ?? '').toString() })),
-    creator: (legacyNewborn.creator ?? '').toString(),
-    creatorSupport: [false, false, false, false],
-  };
-  while (target.newborn.lessons.length < 4) target.newborn.lessons.push({ text: '' });
-
-  if (Array.isArray(legacyNewborn.creatorSupport)) {
-    for (let i = 0; i < 4; i += 1) target.newborn.creatorSupport[i] = Boolean(legacyNewborn.creatorSupport[i]);
-  }
-
-  // Nova: Burn & Flares (fixed flare list, choose 4)
-  const legacyNova = target.nova && typeof target.nova === 'object' ? target.nova : {};
-  const legacyFlares = Array.isArray(legacyNova.flares) ? legacyNova.flares : [];
-
-  target.nova = {
-    burn: Number(legacyNova.burn ?? 0) || 0,
-    flares: NOVA_FLARES.map((f) => ({ id: f.id, checked: false })),
-  };
-
-  // Migrate legacy freeform flare slots (best-effort match by name)
-  if (legacyFlares.length > 0) {
-    const byId = new Map(NOVA_FLARES.map((f) => [f.id, f.id]));
-    const byName = new Map(NOVA_FLARES.map((f) => [f.text.split(':')[0].trim().toLowerCase(), f.id]));
-    for (const item of legacyFlares) {
-      if (!item) continue;
-      const checked = Boolean(item.checked);
-      if (!checked) continue;
-
-      const id = typeof item.id === 'string' ? item.id : '';
-      const text = (item.text ?? '').toString();
-      const name = text.split(':')[0].trim().toLowerCase();
-
-      const resolved = byId.get(id) || byName.get(name);
-      if (!resolved) continue;
-
-      const idx = target.nova.flares.findIndex((x) => x.id === resolved);
-      if (idx >= 0) target.nova.flares[idx].checked = true;
-    }
-  }
-
-  // Legacy field migration
-  if (target.burn != null && (target.nova.burn === 0 || target.nova.burn == null)) {
-    const b = Number(target.burn);
-    if (Number.isFinite(b)) target.nova.burn = b;
-  }
-
-  // Protégé: Mentor & Resources (choose 2)
-  const legacyProtege = target.protege && typeof target.protege === 'object' ? target.protege : {};
-  const resRaw = legacyProtege.resources;
-
-  target.protege = {
-    mentor: (legacyProtege.mentor ?? '').toString(),
-    resources: [false, false, false, false, false],
-  };
-
-  if (Array.isArray(resRaw)) {
-    for (let i = 0; i < 5; i += 1) target.protege.resources[i] = Boolean(resRaw[i]);
-  } else if (typeof resRaw === 'string') {
-    const lower = resRaw.toLowerCase();
-    const hits = [
-      lower.includes('hidden base'),
-      lower.includes('advanced tech'),
-      lower.includes('vehicle'),
-      lower.includes('file') || lower.includes('intel'),
-      lower.includes('teleport') || lower.includes('transport'),
-    ];
-    for (let i = 0; i < 5; i += 1) target.protege.resources[i] = Boolean(hits[i]);
-  }
-
-  target.reformed = { obligations: [], ...(target.reformed && typeof target.reformed === 'object' ? target.reformed : {}) };
-  if (!Array.isArray(target.reformed.obligations)) target.reformed.obligations = [];
-  target.reformed.obligations = target.reformed.obligations
-    .map((o) => ({ villain: (o?.villain ?? '').toString(), boxes: normalizeBoxes4(o?.boxes) }))
-    .filter((o) => o.villain.trim() || o.boxes.some(Boolean));
-
-  // Nomad: Past Encounters
-  const legacyNomad = target.nomad && typeof target.nomad === 'object' ? target.nomad : {};
-  const pastRaw = Array.isArray(legacyNomad.pastFactions) ? legacyNomad.pastFactions : [];
-  const ig = Number(legacyNomad.influenceGivenOut);
-  target.nomad = {
-    pastFactions: pastRaw.map((x) => (x ?? '').toString()).filter((s) => s.trim()),
-    influenceGivenOut: Number.isFinite(ig) ? Math.max(0, Math.min(6, Math.floor(ig))) : 0,
-  };
-
-  // Soldier: Ongoing bonuses
-  const legacySoldier = target.soldier && typeof target.soldier === 'object' ? target.soldier : {};
-  target.soldier = {
-    personalOngoing: Boolean(legacySoldier.personalOngoing),
-    resourcesOngoing: Boolean(legacySoldier.resourcesOngoing),
-  };
-
-  // Scion: Respect Tracks
-  const legacyScion = target.scion && typeof target.scion === 'object' ? target.scion : {};
-  const legacyTracks = Array.isArray(legacyScion.respectTracks) ? legacyScion.respectTracks : [];
-  const legacySimple = Array.isArray(legacyScion.respect) ? legacyScion.respect : [];
-
-  const outTracks = [];
-  for (let i = 0; i < SCION_RESPECT_ROLES.length; i += 1) {
-    const role = SCION_RESPECT_ROLES[i];
-
-    const t = legacyTracks.find((x) => (x?.npcRole ?? '').toString() === role) || legacyTracks[i] || null;
-    const s = legacySimple.find((x) => (x?.role ?? '').toString() === role) || legacySimple[i] || null;
-
-    const npcName = (t?.npcName ?? t?.npc ?? s?.npc ?? '').toString();
-    const track = Number(t?.track ?? (s?.checked ? 4 : 0)) || 0;
-    const advancement = Boolean(t?.advancement ?? s?.advancement ?? (s?.checked && track >= 4));
-
-    outTracks.push({ npcRole: role, npcName, track: Math.max(0, Math.min(4, Math.floor(track))), advancement });
-  }
-
-  target.scion = { respectTracks: outTracks };
-
-  const legacyStar = target.star && typeof target.star === 'object' ? target.star : {};
-  const legacyAudience = legacyStar.audience;
-
-  const defaultLoves = Object.fromEntries(STAR_AUDIENCE_LOVES.map((x) => [x.key, false]));
-  const validAdvantageKeys = new Set(STAR_AUDIENCE_ADVANTAGES.map((x) => x.key));
-  const validDemandKeys = new Set(STAR_AUDIENCE_DEMANDS.map((x) => x.key));
-
-  const nextLoves = { ...defaultLoves };
-  let nextAdvantages = [];
-  let nextDemands = [];
-
-  if (legacyAudience && typeof legacyAudience === 'object' && !Array.isArray(legacyAudience)) {
-    const rawLoves = legacyAudience.loves;
-    if (rawLoves && typeof rawLoves === 'object' && !Array.isArray(rawLoves)) {
-      for (const key of Object.keys(defaultLoves)) {
-        nextLoves[key] = Boolean(rawLoves[key]);
-      }
-    }
-
-    nextAdvantages = Array.isArray(legacyAudience.advantages)
-      ? Array.from(new Set(legacyAudience.advantages.map((x) => (x ?? '').toString()).filter((k) => validAdvantageKeys.has(k)))).slice(0, 2)
-      : [];
-
-    nextDemands = Array.isArray(legacyAudience.demands)
-      ? Array.from(new Set(legacyAudience.demands.map((x) => (x ?? '').toString()).filter((k) => validDemandKeys.has(k)))).slice(0, 2)
-      : [];
-  } else {
-    // Migrate legacy checklist-style audience notes into demand flags (best effort).
-    const legacyList = normalizeChecklist(Array.isArray(legacyAudience) ? legacyAudience : []);
-    const checkedText = legacyList.filter((x) => x.checked).map((x) => (x.text || '').toLowerCase());
-    const maybeDemand = (key, words) => {
-      if (checkedText.some((t) => words.some((w) => t.includes(w))) && !nextDemands.includes(key)) nextDemands.push(key);
-    };
-
-    maybeDemand('constant_stimulation', ['constant', 'stimulation']);
-    maybeDemand('major_acts_of_heroism', ['heroism', 'major acts']);
-    maybeDemand('perfection', ['perfect', 'perfection', 'mistake']);
-    maybeDemand('frequent_drama', ['drama']);
-    maybeDemand('novelty', ['novel', 'new action']);
-    maybeDemand('chemistry_with_allies', ['chemistry', 'allies']);
-
-    nextDemands = nextDemands.slice(0, 2);
-  }
-
-  target.star = {
-    audience: {
-      loves: nextLoves,
-      advantages: nextAdvantages,
-      demands: nextDemands,
-    },
-  };
-
-  // More legacy field migrations
-  if (typeof target.bullLove === 'string' && !target.bull.love) target.bull.love = target.bullLove;
-  if (typeof target.bullRival === 'string' && !target.bull.rival) target.bull.rival = target.bullRival;
-  if (typeof target.bullRole === 'string') {
-    const r = target.bullRole.trim();
-    if (r && ['Defender', 'Friend', 'Listener', 'Enabler'].includes(r) && !target.bull.roles.includes(r)) {
-      target.bull.roles = [...target.bull.roles, r];
-    }
-  }
-}
-
 function loadStateFromStorage() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    state = sanitizeExternalState(parsed);
+    setState(sanitizeExternalState(parsed));
+    if (state.version > STATE_SCHEMA_VERSION) {
+      setStatus(`Loaded newer character schema v${state.version}. Some fields may be ignored.`);
+    }
   } catch (err) {
     setStatus('Autosave data was invalid and was skipped.');
     // ignore storage corruption; user can continue
@@ -1683,11 +1044,6 @@ function saveStateToStorage() {
   } catch (err) {
     setStatus('Local save failed. Export your character file as backup.');
   }
-}
-
-function safeFilename(name) {
-  const base = (name || 'character').toString().trim() || 'character';
-  return base.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 80);
 }
 
 function exportCharacter() {
@@ -1709,7 +1065,10 @@ async function importCharacterFile(file) {
     const parsed = JSON.parse(text);
     const next = sanitizeExternalState(parsed);
 
-    state = next;
+    setState(next);
+    if (state.version > STATE_SCHEMA_VERSION) {
+      setStatus(`Loaded newer character schema v${state.version}. Some fields may be ignored.`);
+    }
     saveStateToStorage();
     renderAll();
     setStatus('Character imported successfully.');
@@ -1719,20 +1078,8 @@ async function importCharacterFile(file) {
   }
 }
 
-function getMarkedConditionCount() {
-  return Object.values(state.conditions).filter(Boolean).length;
-}
-
-function getMoveNameById(moveId) {
-  if (!gameData) return moveId;
-  if (gameData.basic_moves?.[moveId]?.name) return gameData.basic_moves[moveId].name;
-  if (moveId === 'reject_influence') return 'Reject Influence';
-  if (moveId === 'take_a_powerful_blow') return 'Take a Powerful Blow';
-  return moveId;
-}
-
 function renderLabels() {
-  els.labels.innerHTML = '';
+  els.labels.replaceChildren();
 
   const showSoldier = state.playbook === 'the_soldier';
 
@@ -1774,7 +1121,7 @@ function describeConditionPenalty(condKey, cond) {
 }
 
 function renderConditions() {
-  els.conditions.innerHTML = '';
+  els.conditions.replaceChildren();
   if (!gameData) return;
 
   const conds = gameData.system?.conditions || {};
@@ -1820,7 +1167,7 @@ function renderShiftSelectors() {
     : ['danger', 'freak', 'savior', 'superior', 'mundane'];
 
   const fill = (sel) => {
-    sel.innerHTML = '';
+    sel.replaceChildren();
     for (const k of labels) {
       const o = document.createElement('option');
       o.value = k;
@@ -1863,7 +1210,7 @@ function shiftLabel(upKey, downKey) {
 }
 
 function renderPlaybookSelect() {
-  els.playbook.innerHTML = '';
+  els.playbook.replaceChildren();
   if (!gameData) return;
 
   const entries = Object.entries(gameData.playbooks || {})
@@ -1924,7 +1271,7 @@ function renderPotentialTrack() {
 
   const marked = boxes.filter(Boolean).length;
 
-  els.potentialTrack.innerHTML = '';
+  els.potentialTrack.replaceChildren();
 
   for (let i = 0; i < POTENTIAL_BOXES; i += 1) {
     const row = document.createElement('label');
@@ -1952,7 +1299,7 @@ function renderPotentialTrack() {
   }
 
   if (els.potentialHint) {
-    els.potentialHint.innerHTML = '';
+    els.potentialHint.replaceChildren();
 
     const msg = document.createElement('div');
     msg.textContent = marked >= POTENTIAL_BOXES
@@ -1993,7 +1340,7 @@ function renderAdvancements() {
 
   const stdCount = stdBoxes.filter(Boolean).length;
 
-  els.advancements.innerHTML = '';
+  els.advancements.replaceChildren();
 
   const makeHeader = (text) => {
     const h = document.createElement('div');
@@ -2111,7 +1458,10 @@ function renderAdvancements() {
 function renderPlaybookEdgeArea() {
   const pb = gameData?.playbooks?.[state.playbook];
   if (!pb) {
-    els.playbookEdgeArea.innerHTML = '<div class="muted">No playbook loaded.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'muted';
+    empty.textContent = 'No playbook loaded.';
+    els.playbookEdgeArea.replaceChildren(empty);
     return;
   }
 
@@ -4188,12 +3538,12 @@ function renderPlaybookEdgeArea() {
     wrap.appendChild(msg);
   }
 
-  els.playbookEdgeArea.innerHTML = '';
+  els.playbookEdgeArea.replaceChildren();
   els.playbookEdgeArea.appendChild(wrap);
 }
 
 function renderPlaybookMovesChecklist() {
-  els.playbookMoves.innerHTML = '';
+  els.playbookMoves.replaceChildren();
   if (!gameData) return;
 
   if (state.playbook === 'the_nova') {
@@ -4317,7 +3667,7 @@ function getPlaybookRollMovesSelected() {
 }
 
 function renderActionSelector() {
-  els.actionSelector.innerHTML = '';
+  els.actionSelector.replaceChildren();
   if (!gameData) return;
 
   const addGroup = (label, items) => {
@@ -4350,169 +3700,16 @@ function renderActionSelector() {
   }
 }
 
-function getMoveById(actionId) {
-  if (!actionId) return null;
-  if (SPECIAL_MOVES[actionId]) return SPECIAL_MOVES[actionId];
-
-  const bm = gameData?.basic_moves?.[actionId];
-  if (bm) return { id: actionId, ...bm, category: 'basic' };
-
-  const am = gameData?.adult_moves?.[actionId];
-  if (am) return { id: actionId, ...am, category: 'adult' };
-
-  const pb = gameData?.playbooks?.[state.playbook];
-  const pbm = (pb?.playbook_moves || []).find((m) => m.id === actionId);
-  if (pbm) return { ...pbm, id: pbm.id, category: 'playbook' };
-
-  return null;
-}
-
-function computeConditionPenalty(actionId) {
-  if (!gameData) return { total: 0, breakdown: [] };
-
-  const conds = gameData.system?.conditions || {};
-  let total = 0;
-  const breakdown = [];
-
-  for (const [key, marked] of Object.entries(state.conditions)) {
-    if (!marked) continue;
-    const c = conds[key];
-    const moves = c?.penalty_moves || [];
-    if (moves.includes(actionId)) {
-      const v = Number(c?.penalty_value ?? -2);
-      total += v;
-      breakdown.push({ condition: key, value: v });
-    }
-  }
-
-  const capped = Math.max(-8, Math.min(8, total));
-  if (capped !== total) {
-    breakdown.push({ condition: 'penalty cap', value: capped - total });
-  }
-
-  return { total: capped, breakdown };
-}
-
-function computeMoveBonuses(actionId) {
-  let total = 0;
-  const breakdown = [];
-
-  // Delinquent: "I don't care what you think!" — +2 to Reject Influence.
-  if (actionId === 'reject_influence' && Array.isArray(state.selectedMoves) && state.selectedMoves.includes('i_dont_care_what_you_think')) {
-    total += 2;
-    breakdown.push({ value: 2, source: "I don't care what you think!" });
-  }
-
-  // Nomad: Putting Down Roots — reject Influence at -2 by default.
-  if (actionId === 'reject_influence' && state.playbook === 'the_nomad') {
-    total -= 2;
-    breakdown.push({ value: -2, source: 'Putting Down Roots' });
-  }
-
-  return { total, breakdown };
-}
-
-function computeOngoingBonuses() {
-  let total = 0;
-  const breakdown = [];
-
-  // Janus: Game face — +1 ongoing toward your committed goal while active.
-  if (state.playbook === 'the_janus'
-    && Array.isArray(state.selectedMoves)
-    && state.selectedMoves.includes('game_face')
-    && Boolean(state.janus?.gameFaceActive)) {
-    total += 1;
-    breakdown.push({ value: 1, source: 'Game face' });
-  }
-
-  // Harbinger: 21st century studies — +1 ongoing while acting on answers.
-  if (state.playbook === 'the_harbinger'
-    && Array.isArray(state.selectedMoves)
-    && state.selectedMoves.includes('twenty_first_century_studies')
-    && Boolean(state.harbinger?.futureStudiesActive)) {
-    total += 1;
-    breakdown.push({ value: 1, source: '21st century studies' });
-  }
-
-  // Soldier: It kinda feels personal — +1 ongoing vs the betrayer while active.
-  if (state.playbook === 'the_soldier'
-    && Array.isArray(state.selectedMoves)
-    && state.selectedMoves.includes('it_kinda_feels_personal')
-    && Boolean(state.soldier?.personalOngoing)) {
-    total += 1;
-    breakdown.push({ value: 1, source: 'It kinda feels personal' });
-  }
-
-  // Soldier: Ask for Resources (10+) — +1 ongoing to deploying them while active.
-  if (state.playbook === 'the_soldier'
-    && Array.isArray(state.selectedMoves)
-    && state.selectedMoves.includes('ask_for_resources')
-    && Boolean(state.soldier?.resourcesOngoing)) {
-    total += 1;
-    breakdown.push({ value: 1, source: 'Ask for Resources' });
-  }
-
-  return { total, breakdown };
-}
-
-function getActiveLabelForMove(move) {
-  if (!move) return { labelKey: 'none', source: 'none' };
-
-  if (move.id === 'take_a_powerful_blow') {
-    return { labelKey: 'conditions_count', source: 'conditions' };
-  }
-
-  if (move.id === 'reject_influence') {
-    return { labelKey: 'none', source: 'none' };
-  }
-
-  const base = (move.category === 'playbook' && move.type === 'roll')
-    ? (move.label || 'none')
-    : (move.label || 'none');
-
-  const overrides = BASIC_MOVE_LABEL_OVERRIDES.filter((o) => o.basicMoveId === move.id && state.selectedMoves.includes(o.modifierMoveId));
-
-  const bullRoles = Array.isArray(state.bull?.roles) ? state.bull.roles : [];
-  const bullHeartTarget = state.playbook === 'the_bull' && Boolean(state.bull?.heartTarget);
-
-  const bullDefenderRole = bullHeartTarget && bullRoles.includes('Defender') && move.id === 'defend_someone';
-  const bullEnablerRole = bullHeartTarget && bullRoles.includes('Enabler') && move.id === 'provoke_someone';
-
-  const bullChoices = (bullDefenderRole || bullEnablerRole) ? [base, 'danger'] : [];
-
-  const baseChoices = overrides.length
-    ? Array.from(new Set(overrides.flatMap((o) => o.choices)))
-    : (bullChoices.length ? Array.from(new Set(bullChoices.filter((x) => x && x !== 'none'))) : [base]);
-
-  const choices = [...baseChoices];
-
-  // Soldier: when acting on orders, you can use Soldier instead of the normal label.
-  const canOfferSoldier = state.playbook === 'the_soldier' && base !== 'none' && base !== 'conditions_count' && base !== 'soldier';
-  if (canOfferSoldier && !choices.includes('soldier')) choices.push('soldier');
-
-  const picked = state.labelChoiceByBasicMove?.[move.id];
-  const labelKey = choices.includes(picked) ? picked : choices[0];
-
-  if (labelKey === 'soldier' && canOfferSoldier) return { labelKey, source: 'soldier_override' };
-  if (overrides.length) {
-    const src = overrides.map((o) => o.modifierMoveId).join('+');
-    return { labelKey, source: labelKey === base ? 'base' : `move:${src}` };
-  }
-  if (bullDefenderRole) return { labelKey, source: labelKey === base ? 'base' : 'bull:heart_defender' };
-  if (bullEnablerRole) return { labelKey, source: labelKey === base ? 'base' : 'bull:heart_enabler' };
-  return { labelKey, source: 'base' };
-}
-
 function renderOverrideArea(move) {
   if (!move) {
     els.overrideArea.hidden = true;
-    els.overrideArea.innerHTML = '';
+    els.overrideArea.replaceChildren();
     return;
   }
 
-  if (move.id === 'take_a_powerful_blow' || move.id === 'reject_influence') {
+  if (move.id === 'take_a_powerful_blow') {
     els.overrideArea.hidden = true;
-    els.overrideArea.innerHTML = '';
+    els.overrideArea.replaceChildren();
     return;
   }
 
@@ -4537,7 +3734,7 @@ function renderOverrideArea(move) {
 
   const choices = [...baseChoices];
 
-  const canOfferSoldier = state.playbook === 'the_soldier' && base !== 'none' && base !== 'conditions_count' && base !== 'soldier';
+  const canOfferSoldier = state.playbook === 'the_soldier' && base !== 'none' && base !== 'soldier';
   if (canOfferSoldier && !choices.includes('soldier')) choices.push('soldier');
 
   const uniq = Array.from(new Set(choices)).filter((k) => k && k !== 'none');
@@ -4546,12 +3743,12 @@ function renderOverrideArea(move) {
 
   if (!showLabelSelector && !showBullHeartToggle) {
     els.overrideArea.hidden = true;
-    els.overrideArea.innerHTML = '';
+    els.overrideArea.replaceChildren();
     return;
   }
 
   els.overrideArea.hidden = false;
-  els.overrideArea.innerHTML = '';
+  els.overrideArea.replaceChildren();
 
   const title = document.createElement('div');
   title.className = 'title';
@@ -4646,69 +3843,15 @@ function findPlaybookMoveName(moveId) {
 }
 
 function getRollContext(actionId) {
-  const move = getMoveById(actionId);
-  if (!move) return null;
-
-  const { labelKey } = getActiveLabelForMove(move);
-  const labelMod = labelKey === 'conditions_count'
-    ? getMarkedConditionCount()
-    : (labelKey === 'none' ? 0 : Number(state.labels[labelKey] ?? 0));
-
-  const penaltyInfo = computeConditionPenalty(actionId);
-  const bonusInfo = computeMoveBonuses(actionId);
-
-  const forward = Number(els.forward?.value || 0) || 0;
-
-  const ongoingInfo = computeOngoingBonuses();
-  const manualOngoing = Number(els.ongoingMod?.value || state.ongoingMod || 0) || 0;
-  const ongoing = manualOngoing + ongoingInfo.total;
-
-  const otherMod = Number(els.otherMod?.value || 0) || 0;
-  const bullHeartBonus = els.bullHeartOngoing?.checked ? 1 : 0;
-
-  const teamPool = Math.max(0, Number(els.teamPool?.value || 0) || 0);
-  const wantSpendTeam = Boolean(els.spendTeam?.checked);
-
-  const hasTroublemaker = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('troublemaker');
-  const hasWontLetYouDown = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('wont_let_you_down');
-
-  const wantPlus2 = Boolean(els.teamSpendPlus2?.checked) && (hasTroublemaker || hasWontLetYouDown);
-  const desiredTeamBonus = wantPlus2 ? 2 : 1;
-  const teamCost = wantPlus2 && hasWontLetYouDown && !hasTroublemaker ? 2 : 1;
-
-  const spendTeam = wantSpendTeam && teamPool >= teamCost;
-  const teamBonus = spendTeam ? desiredTeamBonus : 0;
-
-  const totalModifier = labelMod
-    + penaltyInfo.total
-    + bonusInfo.total
-    + ongoing
-    + forward
-    + teamBonus
-    + bullHeartBonus
-    + otherMod;
-
-  return {
-    actionId,
-    move,
-    labelKey,
-    labelMod,
-    penaltyInfo,
-    bonusInfo,
-    forward,
-    ongoingInfo,
-    manualOngoing,
-    ongoing,
-    otherMod,
-    bullHeartBonus,
-    teamPool,
-    wantSpendTeam,
-    desiredTeamBonus,
-    teamCost,
-    spendTeam,
-    teamBonus,
-    totalModifier,
-  };
+  return buildRollContext(actionId, {
+    forward: els.forward?.value,
+    manualOngoing: els.ongoingMod?.value ?? state.ongoingMod,
+    otherMod: els.otherMod?.value,
+    bullHeartBonus: els.bullHeartOngoing?.checked ? 1 : 0,
+    teamPool: els.teamPool?.value,
+    wantSpendTeam: els.spendTeam?.checked,
+    wantPlus2: els.teamSpendPlus2?.checked,
+  });
 }
 
 function renderPreRoll() {
@@ -4717,7 +3860,10 @@ function renderPreRoll() {
   const actionId = getSelectedActionId();
   const ctx = getRollContext(actionId);
   if (!ctx) {
-    els.preRoll.innerHTML = '<div class="muted">Select an action to see the math.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'muted';
+    empty.textContent = 'Select an action to see the math.';
+    els.preRoll.replaceChildren(empty);
     return;
   }
 
@@ -4730,8 +3876,10 @@ function renderPreRoll() {
   parts.push(move.description ? `\n${move.description}` : '');
 
   const labelText = ctx.labelKey === 'conditions_count'
-    ? `+${ctx.labelMod} (conditions marked)`
-    : (ctx.labelKey === 'none' ? '+0' : `${ctx.labelMod >= 0 ? '+' : ''}${ctx.labelMod} (${LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey})`);
+    ? `+${ctx.labelMod} (marked Conditions)`
+    : (ctx.labelKey === 'none'
+      ? '+0'
+      : `${ctx.labelMod >= 0 ? '+' : ''}${ctx.labelMod} (${LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey})`);
 
   const penaltyText = ctx.penaltyInfo.total === 0
     ? '0'
@@ -4763,26 +3911,8 @@ function renderPreRoll() {
   const pre = document.createElement('pre');
   pre.textContent = `${parts.filter(Boolean).join('\n')}\n\n${formula}`;
 
-  els.preRoll.innerHTML = '';
+  els.preRoll.replaceChildren();
   els.preRoll.appendChild(pre);
-}
-
-function roll2d6() {
-  const d1 = 1 + Math.floor(Math.random() * 6);
-  const d2 = 1 + Math.floor(Math.random() * 6);
-  return { sum: d1 + d2, d1, d2 };
-}
-
-function tierForTotal(n) {
-  if (n >= 10) return '10+';
-  if (n >= 7) return '7-9';
-  return '6-';
-}
-
-function badgeForTier(tier) {
-  if (tier === '10+') return { cls: 'good', text: '10+' };
-  if (tier === '7-9') return { cls: 'warn', text: '7–9' };
-  return { cls: 'bad', text: '6 or less' };
 }
 
 function markPotential() {
@@ -4876,7 +4006,7 @@ function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
   math.push(diceDetailText);
 
   if (ctx.labelKey === 'conditions_count') {
-    math.push(`+${ctx.labelMod} (conditions marked)`);
+    math.push(`+${ctx.labelMod} (marked Conditions)`);
   } else if (ctx.labelKey !== 'none') {
     math.push(`${ctx.labelMod >= 0 ? '+' : ''}${ctx.labelMod} (${LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey})`);
   }
@@ -4927,7 +4057,7 @@ function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
   mod.textContent = `${ctx.totalModifier >= 0 ? '+' : ''}${ctx.totalModifier}`;
   diceVisual.appendChild(mod);
 
-  els.resolution.innerHTML = '';
+  els.resolution.replaceChildren();
   els.resolution.appendChild(headline);
   if (diceVisual.children.length) els.resolution.appendChild(diceVisual);
   els.resolution.appendChild(pre);
