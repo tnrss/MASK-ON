@@ -53,8 +53,37 @@ function el(tag, cls, text) {
 
 // ─── Main render entry point ─────────────────────────────────────────────────
 
-export function renderPartyDashboard({ container, players, events, sessionCode, role, onBroadcast }) {
+export function renderPartyDashboard({
+  container,
+  players,
+  events,
+  sessionCode,
+  role,
+  deviceId,
+  teamPool,
+  onBroadcast,
+  onTeamAdjust,
+  onEnterBattle,
+  onTeamHelp,
+  onPrompt,
+}) {
   if (!container) return;
+  const previousBroadcast = container.querySelector('.gmBroadcastInput');
+  const broadcastDraft = previousBroadcast?.value || '';
+  const broadcastFocused = previousBroadcast === document.activeElement;
+  const broadcastCursor = previousBroadcast?.selectionStart;
+  const previousHelpTarget = container.querySelector('.teamHelpTarget')?.value;
+  const promptDrafts = new Map();
+  for (const card of container.querySelectorAll('.playerCard')) {
+    const details = card.querySelector('.playerPromptControls');
+    if (!details) continue;
+    const fields = Array.from(details.querySelectorAll('select, input'));
+    promptDrafts.set(card.dataset.playerId, {
+      open: details.open,
+      values: fields.map((field) => field.value),
+      focused: fields.indexOf(document.activeElement),
+    });
+  }
   container.replaceChildren();
 
   // Session header: code + player count
@@ -68,8 +97,65 @@ export function renderPartyDashboard({ container, players, events, sessionCode, 
     ? 'No players connected yet'
     : `${players.length} player${players.length === 1 ? '' : 's'} connected`;
   header.appendChild(el('div', 'partyCount', countText));
-  container.appendChild(header);
 
+  if (sessionCode) {
+    const team = el('div', 'sharedTeamDashboard');
+    const teamValue = el('strong', 'sharedTeamValue', String(Math.max(0, Number(teamPool) || 0)));
+    team.appendChild(el('span', 'sharedTeamLabel', 'Shared Team'));
+    team.appendChild(teamValue);
+
+    const addTeam = el('button', 'btn secondary', '+1 Team');
+    addTeam.type = 'button';
+    addTeam.addEventListener('click', () => onTeamAdjust?.(1, 'manual'));
+    const removeTeam = el('button', 'btn secondary', '-1 Team');
+    removeTeam.type = 'button';
+    removeTeam.addEventListener('click', () => onTeamAdjust?.(-1, 'manual'));
+    team.appendChild(addTeam);
+    team.appendChild(removeTeam);
+
+    if (typeof onEnterBattle === 'function') {
+      const enterBattle = el('button', 'btn secondary', 'Enter Battle');
+      enterBattle.type = 'button';
+      enterBattle.addEventListener('click', onEnterBattle);
+      team.appendChild(enterBattle);
+    }
+    const helpLabel = el('label', 'field small');
+    helpLabel.appendChild(el('span', '', 'Help Teammate'));
+    const helpTarget = el('select', 'teamHelpTarget');
+    const targets = players.filter((player) => player.id !== deviceId);
+    for (const player of targets) {
+      const option = el('option', '', player.displayName || 'Player');
+      option.value = player.id;
+      helpTarget.appendChild(option);
+    }
+    if (targets.some((player) => player.id === previousHelpTarget)) helpTarget.value = previousHelpTarget;
+    helpLabel.appendChild(helpTarget);
+    team.appendChild(helpLabel);
+    const help = el('button', 'btn secondary', 'Spend 1 to Help');
+    help.type = 'button';
+    help.disabled = targets.length === 0;
+    help.addEventListener('click', () => {
+      const target = targets.find((player) => player.id === helpTarget.value);
+      if (target) onTeamHelp?.(target);
+    });
+    team.appendChild(help);
+    container.appendChild(team);
+  }
+
+  container.appendChild(header);
+  container.appendChild(el('h3', '', 'Party Roster'));
+  if (players.length === 0) {
+    container.appendChild(el('div', 'partyEmpty', 'Share the session code — players appear here when they join.'));
+  } else {
+    const grid = el('div', 'playerGrid');
+    for (const player of players) {
+      grid.appendChild(makePlayerCard(player, { role, deviceId, onPrompt }));
+    }
+    container.appendChild(grid);
+  }
+
+  const logSection = el('div', 'eventLogSection');
+  logSection.appendChild(el('h3', 'eventLogTitle', 'Live Activity & Broadcast Feed'));
   // GM broadcast input
   if (role === 'gm' && typeof onBroadcast === 'function') {
     const broadcastArea = el('div', 'gmBroadcastArea');
@@ -78,6 +164,7 @@ export function renderPartyDashboard({ container, players, events, sessionCode, 
     const input = el('input', 'gmBroadcastInput');
     input.type = 'text';
     input.placeholder = 'Hard move, scene description, announcement…';
+    input.value = broadcastDraft;
     const btn = el('button', 'btn secondary', 'Send');
     btn.type = 'button';
     btn.addEventListener('click', () => {
@@ -92,38 +179,45 @@ export function renderPartyDashboard({ container, players, events, sessionCode, 
     row.appendChild(input);
     row.appendChild(btn);
     broadcastArea.appendChild(row);
-    container.appendChild(broadcastArea);
-  }
-
-  // Player cards
-  if (players.length === 0) {
-    container.appendChild(el('div', 'partyEmpty', 'Share the session code — players appear here when they join.'));
-  } else {
-    const grid = el('div', 'playerGrid');
-    for (const player of players) {
-      grid.appendChild(makePlayerCard(player));
-    }
-    container.appendChild(grid);
+    logSection.appendChild(broadcastArea);
   }
 
   // Recent event log
-  const rollEvents = events.filter((e) => e.type === 'roll' || e.type === 'gm_broadcast');
-  if (rollEvents.length > 0) {
-    const logSection = el('div', 'eventLogSection');
-    logSection.appendChild(el('div', 'eventLogTitle', 'Recent Activity'));
+  const activityEvents = events.filter((event) => [
+    'roll', 'gm_broadcast', 'team_spend', 'team_change', 'character_update',
+  ].includes(event.type));
+  if (activityEvents.length > 0) {
     const log = el('div', 'eventLog');
-    for (const event of rollEvents.slice(0, 25)) {
+    for (const event of activityEvents.slice(0, 25)) {
       log.appendChild(makeEventEntry(event));
     }
     logSection.appendChild(log);
-    container.appendChild(logSection);
+  } else {
+    logSection.appendChild(el('p', 'hint', 'No activity yet.'));
+  }
+  container.appendChild(logSection);
+  for (const card of container.querySelectorAll('.playerCard')) {
+    const draft = promptDrafts.get(card.dataset.playerId);
+    const details = card.querySelector('.playerPromptControls');
+    if (!draft || !details) continue;
+    details.open = draft.open;
+    const fields = Array.from(details.querySelectorAll('select, input'));
+    fields.forEach((field, index) => { field.value = draft.values[index] || ''; });
+    fields[0]?.dispatchEvent(new Event('change'));
+    if (draft.focused >= 0) fields[draft.focused]?.focus();
+  }
+  if (broadcastFocused) {
+    const input = container.querySelector('.gmBroadcastInput');
+    input?.focus();
+    if (input && broadcastCursor != null) input.setSelectionRange(broadcastCursor, broadcastCursor);
   }
 }
 
 // ─── Player card ─────────────────────────────────────────────────────────────
 
-function makePlayerCard(player) {
+function makePlayerCard(player, { role, onPrompt }) {
   const card = el('div', 'playerCard');
+  card.dataset.playerId = player.id;
 
   // Header: presence dot + name + playbook
   const header = el('div', 'playerCardHeader');
@@ -173,12 +267,137 @@ function makePlayerCard(player) {
   }
   card.appendChild(potRow);
 
+  if (role === 'gm' && typeof onPrompt === 'function') {
+    card.appendChild(makePromptControls(player, onPrompt));
+  }
+
   return card;
+}
+
+function makePromptControls(player, onPrompt) {
+  const details = el('details', 'playerPromptControls');
+  details.appendChild(el('summary', '', 'Prompt Player'));
+
+  const type = document.createElement('select');
+  type.className = 'promptType';
+  for (const [value, label] of [
+    ['inflict_condition', 'Inflict Condition'],
+    ['shift_labels', 'Shift Labels'],
+    ['prompt_roll', 'Prompt Roll'],
+  ]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    type.appendChild(option);
+  }
+
+  const condition = document.createElement('select');
+  condition.className = 'promptCondition';
+  for (const [value, label] of [['afraid', 'Afraid'], ['angry', 'Angry'], ['guilty', 'Guilty'], ['hopeless', 'Hopeless'], ['insecure', 'Insecure']]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    condition.appendChild(option);
+  }
+
+  const up = document.createElement('select');
+  up.className = 'promptLabelUp';
+  const down = document.createElement('select');
+  down.className = 'promptLabelDown';
+  const targetLabels = LABEL_ORDER.filter((key) => player.labels?.[key] != null);
+  for (const [value, label] of targetLabels.map((key) => [key, key.charAt(0).toUpperCase() + key.slice(1)])) {
+    for (const select of [up, down]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      select.appendChild(option);
+    }
+  }
+  if (down.options.length > 1) down.selectedIndex = 1;
+
+  const move = document.createElement('select');
+  move.className = 'promptMove';
+  for (const [value, label] of [
+    ['take_a_powerful_blow', 'Take a Powerful Blow'],
+    ['reject_influence', "Reject Someone's Influence"],
+  ]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    move.appendChild(option);
+  }
+
+  const reason = document.createElement('input');
+  reason.className = 'promptReason';
+  reason.type = 'text';
+  reason.placeholder = 'Optional reason';
+
+  const conditionWrap = el('label', 'field');
+  conditionWrap.appendChild(el('span', '', 'Condition'));
+  conditionWrap.appendChild(condition);
+  const labelWrap = el('div', 'promptLabelFields');
+  labelWrap.appendChild(el('span', 'muted', 'Shift up / down'));
+  labelWrap.appendChild(up);
+  labelWrap.appendChild(down);
+  const moveWrap = el('label', 'field');
+  moveWrap.appendChild(el('span', '', 'Roll'));
+  moveWrap.appendChild(move);
+  const npcName = document.createElement('input');
+  npcName.className = 'promptNpcName';
+  npcName.type = 'text';
+  npcName.placeholder = 'Optional NPC name';
+
+  const refresh = () => {
+    conditionWrap.hidden = type.value !== 'inflict_condition';
+    labelWrap.hidden = type.value !== 'shift_labels';
+    moveWrap.hidden = type.value !== 'prompt_roll';
+    npcName.hidden = type.value !== 'prompt_roll';
+    reason.hidden = type.value === 'prompt_roll';
+  };
+  type.addEventListener('change', refresh);
+  refresh();
+
+  const send = el('button', 'btn secondary', 'Send Prompt');
+  send.type = 'button';
+  send.addEventListener('click', () => {
+    const common = { reason: reason.value.trim() };
+    if (type.value === 'inflict_condition') onPrompt(player, type.value, { ...common, condition: condition.value });
+    else if (type.value === 'shift_labels') onPrompt(player, type.value, { ...common, upLabel: up.value, downLabel: down.value });
+    else onPrompt(player, type.value, { moveId: move.value, npcName: npcName.value.trim() });
+    reason.value = '';
+  });
+
+  details.appendChild(type);
+  details.appendChild(conditionWrap);
+  details.appendChild(labelWrap);
+  details.appendChild(moveWrap);
+  details.appendChild(npcName);
+  details.appendChild(reason);
+  details.appendChild(send);
+  return details;
 }
 
 // ─── Event log entry ─────────────────────────────────────────────────────────
 
 function makeEventEntry(event) {
+  if (event.type === 'team_spend') {
+    const data = event.data || {};
+    const text = data.spendType === 'help'
+      ? `${event.fromDisplayName || 'Player'} spent Team to help ${data.targetName || 'a teammate'} (+1 forward)`
+      : `${event.fromDisplayName || 'Player'} spent Team selfishly (+1 to their roll)`;
+    return el('div', 'eventEntry teamSpend', text);
+  }
+
+  if (event.type === 'team_change') {
+    const data = event.data || {};
+    const sign = Number(data.delta || 0) > 0 ? '+' : '';
+    return el('div', 'eventEntry teamChange', `${event.fromDisplayName || 'Player'} changed shared Team ${sign}${data.delta || 0} (pool ${data.teamPool ?? '?'})`);
+  }
+
+  if (event.type === 'character_update') {
+    return el('div', 'eventEntry', `${event.fromDisplayName || 'Player'}: ${event.data?.message || 'updated their character'}`);
+  }
+
   if (event.type === 'gm_broadcast') {
     const entry = el('div', 'eventEntry broadcast');
     entry.textContent = `📣 ${(event.data?.message || '').toString()}`;

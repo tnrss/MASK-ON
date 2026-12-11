@@ -281,3 +281,118 @@ test('sanitizeExternalState rejects non-objects and normalizes malformed fields'
   assert.equal(normalized.diceMode, 'virtual');
   assert.deepEqual(normalized.labelChoiceByBasicMove, {});
 });
+
+test('label shift plans enforce caps and locked Labels', () => {
+  const capped = mechanics.planLabelShift(
+    { danger: 3, freak: 0 },
+    [],
+    'danger',
+    'freak',
+  );
+  assert.equal(capped.ok, true);
+  assert.equal(capped.needsCondition, true);
+  assert.deepEqual(capped.cappedLabels, [{ key: 'danger', value: 3 }]);
+  assert.deepEqual(capped.labels, { danger: 3, freak: -1 });
+
+  const locked = mechanics.planLabelShift(
+    { danger: 0, freak: 0 },
+    ['danger'],
+    'danger',
+    'freak',
+  );
+  assert.deepEqual(locked, { ok: false, reason: 'locked' });
+
+  const bottomCap = mechanics.planLabelShift(
+    { danger: 0, freak: -2 },
+    [],
+    'danger',
+    'freak',
+  );
+  assert.deepEqual(bottomCap.cappedLabels, [{ key: 'freak', value: -2 }]);
+  assert.deepEqual(bottomCap.labels, { danger: 1, freak: -2 });
+});
+
+test('manual 2d6 total accepts only valid sums and potential marks once', () => {
+  assert.equal(mechanics.normalizeManualDiceTotal('2'), 2);
+  assert.equal(mechanics.normalizeManualDiceTotal('12'), 12);
+  assert.equal(mechanics.normalizeManualDiceTotal('1'), null);
+  assert.equal(mechanics.normalizeManualDiceTotal('13'), null);
+  assert.equal(mechanics.normalizeManualDiceTotal('2.5'), null);
+
+  const marked = mechanics.markPotentialTrack([false, false, false, false, false]);
+  assert.equal(marked.didMark, true);
+  assert.deepEqual(marked.track, [true, false, false, false, false]);
+  assert.deepEqual(mechanics.markPotentialTrack(marked.track).track, [true, true, false, false, false]);
+  assert.equal(mechanics.markPotentialTrack([true, true, true, true, true]).full, true);
+});
+
+test('structured Influence outcome helpers mutate only the target state', () => {
+  const character = {
+    forwardMod: 0,
+    conditions: { afraid: true, angry: false, guilty: false, hopeless: false, insecure: false },
+    influenceOverMe: [{ id: 'adult-1', name: 'Mentor', isAdult: true, notes: '' }],
+  };
+  assert.equal(mechanics.applyRejectInfluenceOutcome(character, 'forward'), true);
+  assert.equal(character.forwardMod, 1);
+  assert.equal(mechanics.applyRejectInfluenceOutcome(character, 'clear_condition', { conditionKey: 'afraid' }), true);
+  assert.equal(character.conditions.afraid, false);
+  assert.equal(mechanics.applyRejectInfluenceOutcome(character, 'cancel_influence', { targetId: 'adult-1' }), true);
+  assert.deepEqual(character.influenceOverMe, []);
+  assert.equal(mechanics.applyRejectInfluenceOutcome(character, 'cancel_influence', { targetId: 'missing' }), false);
+});
+
+test('advancement helpers gate Adult Moves and lift playbook move slots', () => {
+  const character = {
+    advancements: { standard: [true, true, true, false], adult: [false, false, false, false] },
+    houseRulesAdultMoveOverride: false,
+  };
+  assert.equal(stateModule.hasAdultMoveAccess(character), false);
+  assert.equal(stateModule.extraPlaybookMoveSlots(character), 2);
+  assert.equal(stateModule.extraOtherPlaybookMoveSlots(character), 1);
+  character.advancements.adult[2] = true;
+  assert.equal(stateModule.hasAdultMoveAccess(character), true);
+  character.advancements.adult[2] = false;
+  character.houseRulesAdultMoveOverride = true;
+  assert.equal(stateModule.hasAdultMoveAccess(character), true);
+});
+
+test('sanitizeExternalState adds safe defaults for legacy table-play state', () => {
+  const legacy = stateModule.sanitizeExternalState({
+    playbook: 'the_beacon',
+    influenceNotes: 'Legacy free-text Influence notes',
+  });
+  assert.equal(legacy.influenceNotes, 'Legacy free-text Influence notes');
+  assert.deepEqual(legacy.influenceOverMe, []);
+  assert.deepEqual(legacy.influenceIHave, []);
+  assert.deepEqual(legacy.lockedLabels, []);
+  assert.deepEqual(legacy.momentOfTruth, {
+    unlocked: false,
+    used: false,
+    unlockedSecond: false,
+    usedSecond: false,
+    customText: '',
+  });
+  assert.equal(legacy.forwardMod, 0);
+  assert.equal(legacy.houseRulesAdultMoveOverride, false);
+  assert.deepEqual(legacy.otherPlaybookMoves, []);
+  assert.deepEqual(legacy.advancementChoices, { labelLockApplied: false, lockedLabel: '', bonusLabel: '' });
+  assert.deepEqual(legacy.endOfSession, {
+    completedAt: '',
+    closerExplanation: '',
+    selfImageExplanation: '',
+    awayExplanation: '',
+  });
+
+  const updated = stateModule.sanitizeExternalState({
+    momentOfTruth: { unlocked: true, used: true, customText: 'Use the playbook text.' },
+    lockedLabels: ['danger', 'not_a_label'],
+  });
+  assert.deepEqual(updated.momentOfTruth, {
+    unlocked: true,
+    used: true,
+    unlockedSecond: false,
+    usedSecond: false,
+    customText: 'Use the playbook text.',
+  });
+  assert.deepEqual(updated.lockedLabels, ['danger']);
+});

@@ -836,34 +836,37 @@
 
     function renderResults() {
       const resultsDiv = document.getElementById('results');
-      resultsDiv.innerHTML = '';
+      resultsDiv.replaceChildren();
 
       const passPercent = testCount === 0 ? 100 : Math.round((passCount / testCount) * 100);
 
       const summary = document.createElement('div');
       summary.className = 'summary';
-      summary.innerHTML = `
-        <div class="stat-box passed">
-          <div class="number">${passCount}</div>
-          <div class="label">Passed</div>
-        </div>
-        <div class="stat-box failed">
-          <div class="number">${failCount}</div>
-          <div class="label">Failed</div>
-        </div>
-        <div class="stat-box total">
-          <div class="number">${testCount}</div>
-          <div class="label">Total Tests</div>
-        </div>
-        <div class="stat-box percent">
-          <div class="number">${passPercent}%</div>
-          <div class="label">Pass Rate</div>
-        </div>
-      `;
+      for (const [kind, value, label] of [
+        ['passed', passCount, 'Passed'],
+        ['failed', failCount, 'Failed'],
+        ['total', testCount, 'Total Tests'],
+        ['percent', `${passPercent}%`, 'Pass Rate'],
+      ]) {
+        const box = document.createElement('div');
+        box.className = `stat-box ${kind}`;
+        const number = document.createElement('div');
+        number.className = 'number';
+        number.textContent = String(value);
+        const caption = document.createElement('div');
+        caption.className = 'label';
+        caption.textContent = label;
+        box.appendChild(number);
+        box.appendChild(caption);
+        summary.appendChild(box);
+      }
       resultsDiv.appendChild(summary);
 
       if (testCount === 0) {
-        resultsDiv.innerHTML += '<div class="empty-message">No tests have been run.</div>';
+        const empty = document.createElement('div');
+        empty.className = 'empty-message';
+        empty.textContent = 'No tests have been run.';
+        resultsDiv.appendChild(empty);
         return;
       }
 
@@ -947,7 +950,14 @@
       copyTraceButton.disabled = true;
       setCopyState('Running tests…');
       statusDiv.className = 'status running';
-      statusDiv.innerHTML = '<span class="spinner">⟳</span><span>Running tests…</span>';
+      statusDiv.replaceChildren();
+      const spinner = document.createElement('span');
+      spinner.className = 'spinner';
+      spinner.textContent = '⟳';
+      const runningText = document.createElement('span');
+      runningText.textContent = 'Running tests…';
+      statusDiv.appendChild(spinner);
+      statusDiv.appendChild(runningText);
 
       try {
         for (const testSuite of suites) {
@@ -961,14 +971,14 @@
 
         if (failCount === 0) {
           statusDiv.className = 'status done';
-          statusDiv.innerHTML = '<span>✓ All tests passed!</span>';
+          statusDiv.textContent = '✓ All tests passed!';
         } else {
           statusDiv.className = 'status error';
-          statusDiv.innerHTML = `<span>✕ ${failCount} test(s) failed</span>`;
+          statusDiv.textContent = `✕ ${failCount} test(s) failed`;
         }
       } catch (err) {
         statusDiv.className = 'status error';
-        statusDiv.innerHTML = `<span>Error running tests: ${err.message}</span>`;
+        statusDiv.textContent = `Error running tests: ${err.message}`;
         console.error(err);
       } finally {
         runButton.disabled = false;

@@ -5,6 +5,9 @@ MASK-ON is a local-first smart character sheet and roll calculator for Masks: A 
 ## Features
 
 - Character sheet with playbook-specific fields and trackers
+- Shared Table Board for the session's Team pool, roster, activity, broadcasts, and references
+- Character sheet tabs for play, story and influence, and growth and notes
+- GM console tabs for live tools and preparation
 - Action engine with manual or virtual 2d6 rolling
 - Rule resolution output by result tier (10+, 7-9, 6-)
 - Character creation in a native modal dialog over the Home view
@@ -75,13 +78,13 @@ Then run with one of the local methods above.
 - docs/gm-tools-architecture.md: GM tools state and rendering model
 - docs/README.md: docs index
 
-## Third-party PDF files
+## Reference PDFs
 
-PDF files are excluded from Git. Add your legally obtained Masks rulebook/playbook PDFs locally as needed.
+PDF files are excluded from Git. Open **Reference Settings** and set a Google Drive folder URL or a site-relative reference URL. Offline, the setting is local to the device. When the GM creates a live session or saves the setting during one, it is shared with the table and shown on the Table Board. Participants still need permission to access the folder; local file paths may not work on other devices. The app does not bundle or host third-party rulebook/playbook PDFs. Google Drive permissions remain controlled by the owner of that folder.
 
-- Put your legally obtained rules PDFs in rules/
-- Put your legally obtained playbook PDFs in playbooks/
-- Keep filenames matching the links used in the app
+## Tests
+
+Run the core suite with `npm test`. The Firestore rules suite uses the emulator: install the dev dependencies with `npm install`, install a Java runtime, then run `npm run test:rules`. The rules test uses the emulator on port 8081.
 
 ## License
 

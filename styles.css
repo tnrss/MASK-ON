@@ -41,6 +41,7 @@ body[data-theme="light"] {
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html {
   height: 100%;
@@ -283,6 +284,65 @@ body[data-view="play"] #viewGM { display: none; }
 
 body[data-view="play"] #viewApp { display: block; }
 
+#viewTable { display: none; padding: 14px; }
+body[data-view="table"] #viewHome,
+body[data-view="table"] #viewGM,
+body[data-view="table"] #viewApp { display: none; }
+body[data-view="table"] #viewTable { display: block; }
+
+.tableLayout { max-width: 1280px; margin: 0 auto; }
+.tableEmpty { padding: 42px 12px; text-align: center; }
+.tableEmpty .buttonRow { justify-content: center; }
+.liveIndicator {
+  color: var(--good);
+  font-size: 0.75rem;
+  margin-left: 4px;
+}
+.liveIndicator::before { content: "● "; }
+.tabBar { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); margin: 8px 0 14px; }
+.tabButton {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 10px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+.tabButton[aria-selected="true"] { border-color: var(--accent); color: var(--text); font-weight: 700; }
+.sheetIdentity { gap: 4px; margin: 8px 0; }
+.sheetIdentity span { color: var(--muted); }
+body[data-view="play"] .tabBar.playOnly { display: flex; }
+body[data-view="play"] .setupOnly { display: none !important; }
+body[data-view="play"][data-sheet-tab="play"] [data-sheet-panel]:not([data-sheet-panel="play"]),
+body[data-view="play"][data-sheet-tab="story"] [data-sheet-panel]:not([data-sheet-panel="story"]),
+body[data-view="play"][data-sheet-tab="growth"] [data-sheet-panel]:not([data-sheet-panel="growth"]) { display: none; }
+.gmQuickBar, .teamBar { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.gmReferenceDetails summary, #playbookTracker summary, .modifierDetails summary { cursor: pointer; font-weight: 700; }
+.teamBar { margin-top: 12px; }
+.teamBar .field { max-width: 110px; }
+.modifierDetails { margin-top: 12px; }
+.modifierBreakdown { color: var(--muted); margin-top: 5px; font-size: 0.9rem; }
+.preRoll p { margin: 0 0 10px; white-space: pre-line; }
+.shiftSection { margin-top: 0; }
+#potentialTrack { display: flex; flex-wrap: wrap; gap: 8px; }
+#potentialTrack .moveCheck { display: flex; padding: 6px; margin: 0; }
+#potentialTrack input { width: 22px; height: 22px; margin: 0; }
+.conditionRow { padding: 8px 10px; }
+.conditionText .desc { color: var(--text); font-size: 0.85rem; }
+.conditionClearTrigger { font-size: 0.8rem; }
+.sharedTeamDashboard { align-items: end; flex-wrap: wrap; }
+.sharedTeamValue { font-size: 2rem; }
+input[type="number"] {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel2);
+  color: var(--text);
+  padding: 8px;
+  min-width: 0;
+}
+body[data-theme="light"] input[type="number"] { background: var(--panel3); color: var(--text); }
+
 .gmLayout {
   padding: 0 14px 14px;
 }
@@ -388,6 +448,7 @@ body[data-view="play"] #viewApp { display: block; }
 }
 
 .playOnly { display: none; }
+#createDialog .playOnly { display: none !important; }
 
 body[data-view="play"] .playOnly { display: grid; }
 body[data-view="play"] .setupOnly { display: none; }
@@ -544,7 +605,7 @@ textarea { resize: vertical; }
 
 .labelRow {
   display: grid;
-  grid-template-columns: 1fr 84px;
+  grid-template-columns: minmax(0, 1fr) 84px auto;
   gap: 8px;
   align-items: center;
 }
@@ -552,6 +613,20 @@ textarea { resize: vertical; }
 .labelName {
   font-size: 14px;
   font-weight: 600;
+}
+
+.labelRow.labelLocked {
+  border: 1px solid var(--accent2);
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.labelRow.labelLocked .labelName::after {
+  content: "Locked";
+  display: block;
+  color: var(--accent2);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .conditions {
@@ -576,6 +651,100 @@ textarea { resize: vertical; }
 .conditionRow:nth-child(even) { background: rgba(255,255,255,0.03); }
 
 .conditionRow:hover { background: rgba(255,255,255,0.06); }
+
+.conditionClearTrigger {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: pre-line;
+}
+
+.advancementPrompt,
+.selfishTeamPrompt,
+.rejectInfluenceChoices {
+  border-left: 3px solid var(--accent);
+  background: var(--panel2);
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+
+.influenceEntry {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(100px, 1.4fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.sharedTeamControls,
+.sharedTeamDashboard {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel2);
+  padding: 10px;
+  margin: 8px 0;
+}
+
+.sharedTeamDashboard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sharedTeamValue {
+  color: var(--accent);
+  font-size: 2rem;
+  min-width: 2ch;
+  text-align: center;
+}
+
+.buttonRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .appHeader { flex-wrap: wrap; position: relative; }
+  .headerTools, .sessionPanel { min-width: 0; }
+  .labels { grid-template-columns: 1fr; }
+  .labelRow { grid-template-columns: minmax(0, 1fr) 70px auto; }
+  .tableLayout .panel { padding: 14px; }
+}
+
+.playerPromptControls {
+  display: grid;
+  gap: 7px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.playerPromptControls summary {
+  cursor: pointer;
+  color: var(--accent2);
+  font-weight: 700;
+}
+
+.promptLabelFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.influenceEntry input[type="text"],
+.playerPromptControls input[type="text"],
+.playerPromptControls select,
+.promptLabelFields select {
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel3);
+  color: var(--text);
+  padding: 8px 10px;
+}
 
 .conditionText {
   display: grid;

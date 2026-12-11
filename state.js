@@ -104,6 +104,8 @@ export let state = {
   teamHistory: '',
   relationshipsText: '',
   influenceNotes: '',
+  influenceOverMe: [],
+  influenceIHave: [],
   potentialTrack: [false, false, false, false, false],
   advancements: { standard: [], adult: [] },
   advancementsExtraByPlaybook: {},
@@ -124,12 +126,26 @@ export let state = {
     insecure: false,
   },
   selectedMoves: [],
+  otherPlaybookMoves: [],
   notes: '',
   diceMode: 'virtual',
   teamPool: 0,
   ongoingMod: 0,
+  forwardMod: 0,
   // per-basic-move label overrides (only used when an override is available)
   labelChoiceByBasicMove: {},
+  rejectInfluenceTargetId: '',
+  rejectInfluenceTargetName: '',
+  lockedLabels: [],
+  momentOfTruth: { unlocked: false, used: false, unlockedSecond: false, usedSecond: false, customText: '' },
+  houseRulesAdultMoveOverride: false,
+  advancementChoices: { labelLockApplied: false, lockedLabel: '', bonusLabel: '' },
+  endOfSession: {
+    completedAt: '',
+    closerExplanation: '',
+    selfImageExplanation: '',
+    awayExplanation: '',
+  },
 
   // Playbook edge-case state
   creation: { playbookId: '', addOneLabel: 'danger', addOneDone: true },
@@ -191,6 +207,24 @@ export function setState(next) {
   state = next;
 }
 
+export function hasAdultMoveAccess(target = state) {
+  if (Boolean(target?.houseRulesAdultMoveOverride)) return true;
+  const adult = target?.advancements?.adult;
+  return Array.isArray(adult) && (Boolean(adult[2]) || Boolean(adult[3]));
+}
+
+export function extraPlaybookMoveSlots(target = state) {
+  const standard = target?.advancements?.standard;
+  if (!Array.isArray(standard)) return 0;
+  return Number(Boolean(standard[0])) + Number(Boolean(standard[1]));
+}
+
+export function extraOtherPlaybookMoveSlots(target = state) {
+  const standard = target?.advancements?.standard;
+  if (!Array.isArray(standard)) return 0;
+  return Number(Boolean(standard[2])) + Number(Boolean(standard[3]));
+}
+
 // --- State serialization ---
 export function stateForExport() {
   const out = JSON.parse(JSON.stringify(state));
@@ -226,12 +260,22 @@ export function sanitizeExternalState(parsed) {
   next.selectedMoves = Array.isArray(parsed.selectedMoves)
     ? parsed.selectedMoves.filter((x) => typeof x === 'string')
     : [];
+  next.otherPlaybookMoves = Array.isArray(parsed.otherPlaybookMoves)
+    ? parsed.otherPlaybookMoves
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => ({ playbookId: (entry.playbookId ?? '').toString(), moveId: (entry.moveId ?? '').toString() }))
+      .filter((entry) => entry.playbookId && entry.moveId)
+      .slice(0, 2)
+    : [];
 
   next.teamPool = Math.max(0, Math.floor(Number(parsed.teamPool ?? 0) || 0));
   next.ongoingMod = Number.isFinite(Number(parsed.ongoingMod)) ? Number(parsed.ongoingMod) : 0;
+  next.forwardMod = Number.isFinite(Number(parsed.forwardMod)) ? Number(parsed.forwardMod) : 0;
   next.playbook = typeof parsed.playbook === 'string' ? parsed.playbook : '';
   next.diceMode = parsed.diceMode === 'manual' ? 'manual' : 'virtual';
   next.labelChoiceByBasicMove = isPlainObject(parsed.labelChoiceByBasicMove) ? parsed.labelChoiceByBasicMove : {};
+  next.rejectInfluenceTargetId = typeof parsed.rejectInfluenceTargetId === 'string' ? parsed.rejectInfluenceTargetId : '';
+  next.rejectInfluenceTargetName = typeof parsed.rejectInfluenceTargetName === 'string' ? parsed.rejectInfluenceTargetName : '';
 
   ensurePlaybookDataDefaults(next);
 
@@ -277,8 +321,51 @@ export function ensurePlaybookDataDefaults(target) {
   if (typeof target.relationshipsText !== 'string') target.relationshipsText = '';
   if (typeof target.influenceNotes !== 'string') target.influenceNotes = '';
 
+  const normalizeInfluenceEntries = (entries, includeAdult) => {
+    if (!Array.isArray(entries)) return [];
+    return entries
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => ({
+        id: typeof entry.id === 'string' && entry.id ? entry.id : makeGmId('influence'),
+        name: (entry.name ?? '').toString(),
+        notes: (entry.notes ?? '').toString(),
+        ...(includeAdult ? { isAdult: Boolean(entry.isAdult) } : {}),
+      }));
+  };
+  target.influenceOverMe = normalizeInfluenceEntries(target.influenceOverMe, true);
+  target.influenceIHave = normalizeInfluenceEntries(target.influenceIHave, false);
+
+  const labelKeys = new Set(LABEL_ORDER);
+  target.lockedLabels = Array.isArray(target.lockedLabels)
+    ? Array.from(new Set(target.lockedLabels.filter((key) => labelKeys.has(key))))
+    : [];
+  const momentOfTruth = target.momentOfTruth && typeof target.momentOfTruth === 'object' ? target.momentOfTruth : {};
+  target.momentOfTruth = {
+    unlocked: Boolean(momentOfTruth.unlocked),
+    used: Boolean(momentOfTruth.used),
+    unlockedSecond: Boolean(momentOfTruth.unlockedSecond),
+    usedSecond: Boolean(momentOfTruth.usedSecond),
+    customText: (momentOfTruth.customText ?? '').toString(),
+  };
+  target.houseRulesAdultMoveOverride = Boolean(target.houseRulesAdultMoveOverride);
+  const advancementChoices = target.advancementChoices && typeof target.advancementChoices === 'object' ? target.advancementChoices : {};
+  target.advancementChoices = {
+    labelLockApplied: Boolean(advancementChoices.labelLockApplied),
+    lockedLabel: typeof advancementChoices.lockedLabel === 'string' ? advancementChoices.lockedLabel : '',
+    bonusLabel: typeof advancementChoices.bonusLabel === 'string' ? advancementChoices.bonusLabel : '',
+  };
+  const endOfSession = target.endOfSession && typeof target.endOfSession === 'object' ? target.endOfSession : {};
+  target.endOfSession = {
+    completedAt: (endOfSession.completedAt ?? '').toString(),
+    closerExplanation: (endOfSession.closerExplanation ?? '').toString(),
+    selfImageExplanation: (endOfSession.selfImageExplanation ?? '').toString(),
+    awayExplanation: (endOfSession.awayExplanation ?? '').toString(),
+  };
+
   const og = Number(target.ongoingMod);
   target.ongoingMod = Number.isFinite(og) ? og : 0;
+  const fm = Number(target.forwardMod);
+  target.forwardMod = Number.isFinite(fm) ? fm : 0;
 
   if (!Array.isArray(target.potentialTrack)) target.potentialTrack = [false, false, false, false, false];
   while (target.potentialTrack.length < 5) target.potentialTrack.push(false);

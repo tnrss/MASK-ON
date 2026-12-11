@@ -3,6 +3,7 @@ import {
   UI_LEFT_WIDTH_KEY,
   UI_RULES_OPEN_KEY,
   UI_THEME_KEY,
+  REFERENCE_PDF_URL_KEY,
   STATE_SCHEMA_VERSION,
   LABEL_MIN,
   LABEL_MAX,
@@ -14,7 +15,6 @@ import {
   GM_SHEET_CORE_SECTIONS,
   GM_HARD_MOVE_EXAMPLES,
   PLAYBOOK_ADVANCEMENT_EXTRAS,
-  PLAYBOOK_PDF_BY_ID,
   SPECIAL_MOVES,
   BASIC_MOVE_LABEL_OVERRIDES,
   BEACON_DRIVES,
@@ -28,6 +28,9 @@ import {
   PLAYBOOK_BACKSTORY_QUESTIONS,
   PLAYBOOK_NARRATIVE_PROMPTS,
   D6_FACE_WORD,
+  COMMON_CONDITION_CLEARING,
+  CONDITION_CLEARING_TRIGGERS,
+  END_OF_SESSION_QUESTIONS,
 } from './constants.js';
 import { gameData, setGameData } from './data.js';
 import {
@@ -37,8 +40,14 @@ import {
   sanitizeExternalState,
   stateForExport,
   ensurePlaybookDataDefaults,
+  hasAdultMoveAccess,
+  extraPlaybookMoveSlots,
+  extraOtherPlaybookMoveSlots,
 } from './state.js';
-import { clampLabel, isPlainObject, getMarkedConditionCount, safeFilename } from './mechanics.js';
+import {
+  clampLabel, isPlainObject, getMarkedConditionCount, safeFilename,
+  planLabelShift, normalizeManualDiceTotal, markPotentialTrack, applyRejectInfluenceOutcome,
+} from './mechanics.js';
 import {
   getMoveNameById,
   getRollContext as buildRollContext,
@@ -63,6 +72,11 @@ import {
   getActiveSession,
   inSession,
   getStoredSessionHint,
+  adjustSharedTeamPool,
+  spendSharedTeamFor,
+  sendGmCommand,
+  resolveGmCommand,
+  REFERENCE_EVENT_PREFIX,
 } from './session.js';
 
 const TOAST_DEFAULT_MS = 3000;
@@ -72,6 +86,13 @@ let confirmResolver = null;
 let realtimePlayerCount = 0;
 let realtimePlayers = [];
 let realtimeEvents = [];
+let sharedTeamPool = 1;
+let pendingGmCommands = [];
+let conditionMarkResolver = null;
+let endSessionStep = 0;
+let endSessionDraft = {};
+let sharedReferenceUrl = null;
+let previousView = 'home';
 
 const STAR_AUDIENCE_LOVES = [
   { key: 'just_like_them', label: "You're just like them" },
@@ -206,6 +227,8 @@ const els = {
   relationshipsText: document.getElementById('relationships'),
   relationshipsPromptHint: document.getElementById('relationshipsPromptHint'),
   influenceNotes: document.getElementById('influence'),
+  influenceOverMe: document.getElementById('influenceOverMe'),
+  influenceIHave: document.getElementById('influenceIHave'),
   influencePromptHint: document.getElementById('influencePromptHint'),
   playbook: document.getElementById('playbook'),
   labels: document.getElementById('labels'),
@@ -213,6 +236,7 @@ const els = {
   shiftDown: document.getElementById('shiftDown'),
   applyShift: document.getElementById('applyShift'),
   conditions: document.getElementById('conditions'),
+  commonConditionClearHint: document.getElementById('commonConditionClearHint'),
   playbookEdgeArea: document.getElementById('playbookEdgeArea'),
   playbookMoves: document.getElementById('playbookMoves'),
   potentialTrack: document.getElementById('potentialTrack'),
@@ -253,14 +277,20 @@ const els = {
   virtualRoll: document.getElementById('virtualRoll'),
   manualRoll: document.getElementById('manualRoll'),
   rollVirtual: document.getElementById('rollVirtual'),
-  manualDie1: document.getElementById('manualDie1'),
-  manualDie2: document.getElementById('manualDie2'),
+  manualDiceTotal: document.getElementById('manualDiceTotal'),
   rollManual: document.getElementById('rollManual'),
   resolution: document.getElementById('resolution'),
 
   forward: document.getElementById('forward'),
   ongoingMod: document.getElementById('ongoingMod'),
   teamPool: document.getElementById('teamPool'),
+  sharedTeamControls: document.getElementById('sharedTeamControls'),
+  sharedTeamPoolValue: document.getElementById('sharedTeamPoolValue'),
+  sharedTeamAdd: document.getElementById('sharedTeamAdd'),
+  sharedTeamRemove: document.getElementById('sharedTeamRemove'),
+  enterBattleOpen: document.getElementById('enterBattleOpen'),
+  teamHelpTarget: document.getElementById('teamHelpTarget'),
+  teamHelpButton: document.getElementById('teamHelpButton'),
   spendTeam: document.getElementById('spendTeam'),
   teamSpendPlus2Row: document.getElementById('teamSpendPlus2Row'),
   teamSpendPlus2: document.getElementById('teamSpendPlus2'),
@@ -288,6 +318,34 @@ const els = {
   gmPanicButton: document.getElementById('gmPanicButton'),
   gmPartyDashboard: document.getElementById('gmPartyDashboard'),
   partyDashboardSection: document.getElementById('partyDashboardSection'),
+  homeReferencePdfLink: document.getElementById('homeReferencePdfLink'),
+  homeReferencePdfHint: document.getElementById('homeReferencePdfHint'),
+  gmReferencePdfLink: document.getElementById('gmReferencePdfLink'),
+  gmReferencePdfHint: document.getElementById('gmReferencePdfHint'),
+  referenceSettingsOpen: document.getElementById('referenceSettingsOpen'),
+  referenceSettingsDialog: document.getElementById('referenceSettingsDialog'),
+  referencePdfUrlInput: document.getElementById('referencePdfUrlInput'),
+  referenceSettingsCancel: document.getElementById('referenceSettingsCancel'),
+  referenceSettingsSave: document.getElementById('referenceSettingsSave'),
+  conditionMarkDialog: document.getElementById('conditionMarkDialog'),
+  conditionMarkMessage: document.getElementById('conditionMarkMessage'),
+  conditionMarkOptions: document.getElementById('conditionMarkOptions'),
+  conditionMarkCancel: document.getElementById('conditionMarkCancel'),
+  enterBattleDialog: document.getElementById('enterBattleDialog'),
+  battleLeaderInfluence: document.getElementById('battleLeaderInfluence'),
+  battleSamePurpose: document.getElementById('battleSamePurpose'),
+  battleMistrustLeader: document.getElementById('battleMistrustLeader'),
+  enterBattleCancel: document.getElementById('enterBattleCancel'),
+  enterBattleConfirm: document.getElementById('enterBattleConfirm'),
+  gmCommandDialog: document.getElementById('gmCommandDialog'),
+  gmCommandMessage: document.getElementById('gmCommandMessage'),
+  gmCommandActions: document.getElementById('gmCommandActions'),
+  momentOfTruthPanel: document.getElementById('momentOfTruthPanel'),
+  openEndSession: document.getElementById('openEndSession'),
+  endSessionDialog: document.getElementById('endSessionDialog'),
+  endSessionStep: document.getElementById('endSessionStep'),
+  endSessionCancel: document.getElementById('endSessionCancel'),
+  endSessionNext: document.getElementById('endSessionNext'),
 
   createDialog: document.getElementById('createDialog'),
   createDialogBody: document.getElementById('createDialogBody'),
@@ -418,19 +476,22 @@ function ensureDisplayName() {
 }
 
 function buildRealtimePlayerSnapshot() {
-  const displayName = (getDisplayName() || state.heroName || state.characterName || 'Player').trim();
+  const displayName = (state.heroName || getDisplayName() || state.characterName || 'Player').trim();
   const playbookName = gameData?.playbooks?.[state.playbook]?.name || state.playbook || '';
+
+  const labels = {
+    danger: Number(state.labels?.danger || 0) || 0,
+    freak: Number(state.labels?.freak || 0) || 0,
+    savior: Number(state.labels?.savior || 0) || 0,
+    superior: Number(state.labels?.superior || 0) || 0,
+    mundane: Number(state.labels?.mundane || 0) || 0,
+  };
+  if (state.playbook === 'the_soldier') labels.soldier = Number(state.labels?.soldier || 0) || 0;
 
   return {
     displayName,
     playbookName,
-    labels: {
-      danger: Number(state.labels?.danger || 0) || 0,
-      freak: Number(state.labels?.freak || 0) || 0,
-      savior: Number(state.labels?.savior || 0) || 0,
-      superior: Number(state.labels?.superior || 0) || 0,
-      mundane: Number(state.labels?.mundane || 0) || 0,
-    },
+    labels,
     conditions: {
       afraid: Boolean(state.conditions?.afraid),
       angry: Boolean(state.conditions?.angry),
@@ -441,7 +502,7 @@ function buildRealtimePlayerSnapshot() {
     potentialTrack: Array.isArray(state.potentialTrack)
       ? state.potentialTrack.slice(0, POTENTIAL_BOXES).map(Boolean)
       : [false, false, false, false, false],
-    teamPool: Math.max(0, Number(state.teamPool || 0) || 0),
+    teamPool: inSession() ? sharedTeamPool : Math.max(0, Number(state.teamPool || 0) || 0),
   };
 }
 
@@ -463,23 +524,144 @@ function doRenderPartyDashboard() {
     events: realtimeEvents,
     sessionCode: active?.code || '',
     role: active?.role || 'player',
+    deviceId: getDeviceId(),
+    teamPool: active?.teamPool ?? sharedTeamPool,
     onBroadcast: (message) => {
       void broadcastGmBroadcast(message, getDisplayName() || 'GM').catch((err) => {
         console.error('Broadcast failed', err);
+        showToast('Could not send broadcast.');
       });
+    },
+    onTeamAdjust: (delta, reason) => {
+      void adjustSharedTeamPool(delta, reason, getDisplayName() || state.heroName || state.characterName)
+        .then((teamPool) => {
+          sharedTeamPool = teamPool;
+          renderSharedTeamControls();
+        })
+        .catch((error) => showToast(error?.message || 'Could not change shared Team.'));
+    },
+    onEnterBattle: openEnterBattleDialog,
+    onTeamHelp: (player) => {
+      void spendSharedTeamFor(player.id, player.displayName, getDisplayName() || state.heroName || state.characterName)
+        .then((teamPool) => {
+          sharedTeamPool = teamPool;
+          renderSharedTeamControls();
+        })
+        .catch((error) => showToast(error?.message || 'Could not spend Team.'));
+    },
+    onPrompt: (player, type, payload) => {
+      void sendGmCommand({ targetUid: player.id, type, payload })
+        .then(() => showToast(`Prompt sent to ${player.displayName || 'player'}.`))
+        .catch((error) => showToast(error?.message || 'Could not send player prompt.'));
     },
   });
 }
 
 function handleSessionEvent(event) {
   if (!event) return;
-  if (event.type === 'gm_broadcast') {
+  if (event.type === 'gm_broadcast' && event.data?.message?.startsWith(REFERENCE_EVENT_PREFIX)) return;
+  if (event.type === 'gm_broadcast' && !event.isHistory) {
     const message = (event.data?.message || '').toString().trim();
     if (message) showToast(`📣 GM: ${message}`);
+  } else if (!event.isHistory && event.type === 'team_spend' && event.data?.spendType === 'help' && event.data.targetUid === getDeviceId()) {
+    state.forwardMod = Number(state.forwardMod || 0) + 1;
+    if (els.forward) els.forward.value = String(state.forwardMod);
+    saveStateToStorage();
+    renderPreRoll();
+    showToast(`${event.fromDisplayName || 'A teammate'} spent Team to help you (+1 forward).`);
   }
-  realtimeEvents.unshift(event);
+  realtimeEvents.push(event);
+  realtimeEvents.sort((a, b) => {
+    const time = (item) => item?.timestamp?.toMillis?.() ?? new Date(item?.timestamp || 0).getTime();
+    return time(b) - time(a);
+  });
   if (realtimeEvents.length > 30) realtimeEvents.length = 30;
   doRenderPartyDashboard();
+}
+
+function renderSharedTeamControls() {
+  const active = getActiveSession();
+  if (els.sharedTeamControls) els.sharedTeamControls.hidden = !active;
+  if (els.teamPool?.closest('.field')) els.teamPool.closest('.field').hidden = Boolean(active);
+  if (els.sharedTeamPoolValue) els.sharedTeamPoolValue.textContent = String(Math.max(0, Number(sharedTeamPool) || 0));
+
+  if (els.teamHelpTarget) {
+    els.teamHelpTarget.replaceChildren();
+    for (const player of realtimePlayers) {
+      if (player.id === getDeviceId()) continue;
+      const option = document.createElement('option');
+      option.value = player.id;
+      option.textContent = player.displayName || 'Player';
+      els.teamHelpTarget.appendChild(option);
+    }
+    if (els.teamHelpButton) els.teamHelpButton.disabled = !els.teamHelpTarget.options.length;
+  }
+  renderPreRoll();
+}
+
+function openEnterBattleDialog() {
+  if (els.enterBattleDialog && !els.enterBattleDialog.open) els.enterBattleDialog.showModal();
+}
+
+function renderPendingGmCommands() {
+  const command = pendingGmCommands[0];
+  if (!command || !els.gmCommandDialog || els.gmCommandDialog.open) return;
+
+  const payload = command.payload || {};
+  const reason = payload.reason ? `\n${payload.reason}` : '';
+  const descriptions = {
+    inflict_condition: `The GM asks you to mark ${payload.condition || 'a Condition'}.${reason}`,
+    shift_labels: `The GM asks you to shift ${payload.upLabel} up and ${payload.downLabel} down.${reason}`,
+    prompt_roll: `The GM asks you to roll ${getMoveNameById(payload.moveId || '')}.${payload.npcName ? `\nTarget: ${payload.npcName}.` : ''}${reason}`,
+  };
+  els.gmCommandMessage.textContent = descriptions[command.type] || 'The GM sent a prompt.';
+  els.gmCommandActions.replaceChildren();
+
+  const dismiss = document.createElement('button');
+  dismiss.className = 'btn secondary';
+  dismiss.type = 'button';
+  dismiss.textContent = 'Dismiss';
+  dismiss.addEventListener('click', () => {
+    void resolveGmCommand(command.id, 'dismissed')
+      .then(() => {
+        pendingGmCommands = pendingGmCommands.filter((item) => item.id !== command.id);
+        els.gmCommandDialog.close();
+        renderPendingGmCommands();
+      })
+      .catch((error) => showToast(error?.message || 'Could not dismiss prompt.'));
+  });
+  els.gmCommandActions.appendChild(dismiss);
+
+  const accept = document.createElement('button');
+  accept.className = 'btn primary';
+  accept.type = 'button';
+  accept.textContent = command.type === 'inflict_condition'
+    ? `Mark ${payload.condition || 'Condition'}`
+    : (command.type === 'shift_labels' ? 'Accept Shift' : 'Open in Action Engine');
+  accept.addEventListener('click', async () => {
+    try {
+      if (command.type === 'inflict_condition' && payload.condition in state.conditions) {
+        state.conditions[payload.condition] = true;
+        saveStateToStorage();
+        renderConditions();
+      } else if (command.type === 'shift_labels') {
+        const applied = await shiftLabel(payload.upLabel, payload.downLabel);
+        if (!applied) return;
+      } else if (command.type === 'prompt_roll') {
+        setView('play');
+        els.actionSelector.value = payload.moveId;
+        renderPreRoll();
+      }
+      await resolveGmCommand(command.id, 'resolved');
+      pendingGmCommands = pendingGmCommands.filter((item) => item.id !== command.id);
+      els.gmCommandDialog.close();
+      renderPendingGmCommands();
+    } catch (error) {
+      showToast(error?.message || 'Could not apply GM prompt.');
+    }
+  });
+  els.gmCommandActions.appendChild(accept);
+  els.gmCommandDialog.showModal();
 }
 
 function updateSessionUi() {
@@ -487,6 +669,12 @@ function updateSessionUi() {
   const configured = isFirebaseConfigured();
   const identityMode = getIdentityMode();
   const deviceId = getDeviceId() || '';
+  document.getElementById('tableBoardLive').hidden = !active;
+  document.getElementById('tableEmpty').hidden = Boolean(active);
+  document.getElementById('tableCreate').disabled = !configured || Boolean(active);
+  document.getElementById('tableJoin').disabled = !configured || Boolean(active);
+  document.getElementById('tableEmptyHint').textContent = configured ? '' : 'Live sync is not configured for this deployment.';
+  renderReferencePdfLinks();
 
   if (els.sessionIdentity) {
     if (identityMode === 'firebase-anonymous' && deviceId) {
@@ -504,6 +692,7 @@ function updateSessionUi() {
     if (els.sessionJoin) els.sessionJoin.disabled = true;
     if (els.sessionLeave) els.sessionLeave.hidden = true;
     if (els.partyDashboardSection) els.partyDashboardSection.hidden = true;
+    renderSharedTeamControls();
     return;
   }
 
@@ -514,9 +703,12 @@ function updateSessionUi() {
     if (els.sessionJoin) els.sessionJoin.disabled = false;
     if (els.sessionLeave) els.sessionLeave.hidden = true;
     if (els.partyDashboardSection) els.partyDashboardSection.hidden = true;
+    renderSharedTeamControls();
     return;
   }
 
+  sharedTeamPool = active.teamPool ?? sharedTeamPool;
+  renderSharedTeamControls();
   if (els.partyDashboardSection) els.partyDashboardSection.hidden = false;
   doRenderPartyDashboard();
 
@@ -541,6 +733,27 @@ function getSessionListenerCallbacks() {
     onPlayersUpdate: (players) => {
       realtimePlayers = Array.isArray(players) ? players : [];
       doRenderPartyDashboard();
+      renderSharedTeamControls();
+    },
+    onSessionUpdate: (sessionData) => {
+      sharedTeamPool = Math.max(0, Math.floor(Number(sessionData?.teamPool ?? 1) || 0));
+      renderSharedTeamControls();
+      doRenderPartyDashboard();
+    },
+    onReferenceUpdate: (url) => {
+      if (url && !/^(https?:\/\/|file:\/\/|\/|\.\/)/i.test(url)) {
+        console.error('Ignoring invalid shared reference URL');
+        showToast('The shared reference URL is invalid.');
+        return;
+      }
+      sharedReferenceUrl = url;
+      renderReferencePdfLinks();
+      renderPlaybookPdfLinks();
+    },
+    onReferenceError: () => showToast('Could not load the shared reference URL.'),
+    onCommandsUpdate: (commands) => {
+      pendingGmCommands = Array.isArray(commands) ? commands : [];
+      renderPendingGmCommands();
     },
     onEvent: (event) => {
       handleSessionEvent(event);
@@ -550,6 +763,10 @@ function getSessionListenerCallbacks() {
         showToast('Session ended by GM.');
         void leaveSession().finally(() => {
           realtimePlayerCount = 0;
+          realtimePlayers = [];
+          realtimeEvents = [];
+          pendingGmCommands = [];
+          sharedReferenceUrl = null;
           updateSessionUi();
         });
       }
@@ -573,15 +790,25 @@ async function handleCreateSession() {
   const sessionName = nameInput.trim() || 'MASK-ON Session';
 
   try {
+    sharedReferenceUrl = '';
     const created = await createSession({
       sessionName,
       deviceId: getDeviceId(),
       ...getSessionListenerCallbacks(),
     });
     await syncRealtimePlayerState();
+    let referenceShared = true;
+    try {
+      await broadcastGmBroadcast(REFERENCE_EVENT_PREFIX + (localStorage.getItem(REFERENCE_PDF_URL_KEY) || ''), getDisplayName() || 'GM');
+    } catch (error) {
+      console.error('Could not share reference URL', error);
+      referenceShared = false;
+    }
     realtimePlayerCount = Math.max(1, realtimePlayerCount);
     updateSessionUi();
-    showToast(`Session ${created.sessionCode} is live.`);
+    showToast(referenceShared
+      ? `Session ${created.sessionCode} is live.`
+      : `Session ${created.sessionCode} is live, but the reference URL could not be shared. Save it again in Reference Settings.`);
   } catch (error) {
     showToast(`Could not create session: ${error?.message || 'unknown error'}`);
   }
@@ -604,6 +831,7 @@ async function handleJoinSession() {
   if (!sessionCode) return;
 
   try {
+    sharedReferenceUrl = '';
     await joinSession({
       sessionCode,
       deviceId: getDeviceId(),
@@ -633,12 +861,15 @@ async function handleLeaveCurrentSession() {
   realtimePlayerCount = 0;
   realtimePlayers = [];
   realtimeEvents = [];
+  pendingGmCommands = [];
+  sharedReferenceUrl = null;
   updateSessionUi();
   showToast('Disconnected from live session.');
 }
 
 function resetStateForPlaybookSwitch() {
   state.selectedMoves = [];
+  state.otherPlaybookMoves = [];
   state.labelChoiceByBasicMove = {};
 
   // Reset temporary/action modifiers that should not carry over to a new playbook.
@@ -692,7 +923,7 @@ function loadUiPrefs() {
 
 function viewFromHash() {
   const h = (window.location.hash || '').replace(/^#/, '').trim();
-  if (h === 'create' || h === 'play' || h === 'home' || h === 'gm') return h;
+  if (h === 'create' || h === 'play' || h === 'home' || h === 'gm' || h === 'table') return h;
   return 'home';
 }
 
@@ -704,8 +935,13 @@ function setCreateStep(step) {
 }
 
 function setView(view, { updateHash = true, replace = true, render = true } = {}) {
-  const v = view === 'create' || view === 'play' || view === 'gm' ? view : 'home';
+  const v = view === 'create' || view === 'play' || view === 'gm' || view === 'table' ? view : 'home';
+  if (v === 'table' && document.body.dataset.view && document.body.dataset.view !== 'table') previousView = document.body.dataset.view === 'create' ? 'home' : document.body.dataset.view;
   document.body.dataset.view = v;
+  if (els.openEndSession) els.openEndSession.hidden = v !== 'play';
+  const tracker = document.getElementById('playbookTracker');
+  if (tracker && v === 'create') tracker.open = true;
+  if (tracker && v === 'play') tracker.open = false;
 
   if (v === 'create') {
     const s = els.createDialog?.dataset?.createStep;
@@ -738,13 +974,14 @@ function validateCreation() {
   const policy = getPlaybookCreationPolicy(state.playbook);
   if (policy.kind === 'moves' && Number.isFinite(policy.pickCount)) {
     const info = getPlaybookMoveSelectionInfo(state.playbook);
+    const effectivePickCount = info.policy.pickCount;
     // If the playbook has no moves configured in data, do not block creation.
     if (info.availableMoveCount > 0) {
-      if (info.optionalSelectedCount < policy.pickCount) {
-        return `Finish character creation (${pb?.name || state.playbook}): choose ${policy.pickCount} playbook move${policy.pickCount === 1 ? '' : 's'}.`;
+      if (info.optionalSelectedCount < effectivePickCount) {
+        return `Finish character creation (${pb?.name || state.playbook}): choose ${effectivePickCount} playbook move${effectivePickCount === 1 ? '' : 's'}.`;
       }
-      if (info.optionalSelectedCount > policy.pickCount) {
-        return `Finish character creation (${pb?.name || state.playbook}): choose only ${policy.pickCount} playbook move${policy.pickCount === 1 ? '' : 's'}.`;
+      if (info.optionalSelectedCount > effectivePickCount) {
+        return `Finish character creation (${pb?.name || state.playbook}): choose only ${effectivePickCount} playbook move${effectivePickCount === 1 ? '' : 's'}.`;
       }
     }
   }
@@ -845,7 +1082,10 @@ function getSelectedFlareCount() {
 function getPlaybookMoveSelectionInfo(playbookId) {
   const pb = gameData?.playbooks?.[playbookId];
   const moves = Array.isArray(pb?.playbook_moves) ? pb.playbook_moves : [];
-  const policy = getPlaybookCreationPolicy(playbookId);
+  const basePolicy = getPlaybookCreationPolicy(playbookId);
+  const policy = basePolicy.kind === 'moves' && Number.isFinite(basePolicy.pickCount)
+    ? { ...basePolicy, pickCount: basePolicy.pickCount + extraPlaybookMoveSlots(state) }
+    : basePolicy;
 
   const availableIds = [];
   const availableIdSet = new Set();
@@ -1099,15 +1339,34 @@ function renderLabels() {
     input.max = String(LABEL_MAX);
     input.step = '1';
     input.value = String(state.labels[key] ?? 0);
+    input.disabled = Array.isArray(state.lockedLabels) && state.lockedLabels.includes(key);
     input.addEventListener('change', () => {
+      if (state.lockedLabels?.includes(key)) return;
       state.labels[key] = clampLabel(Number(input.value));
       input.value = String(state.labels[key]);
       saveStateToStorage();
       renderPreRoll();
     });
 
+    const lockButton = document.createElement('button');
+    lockButton.className = 'btn secondary labelLock';
+    lockButton.type = 'button';
+    const locked = Array.isArray(state.lockedLabels) && state.lockedLabels.includes(key);
+    lockButton.textContent = locked ? 'Unlock' : 'Lock';
+    lockButton.setAttribute('aria-pressed', String(locked));
+    row.classList.toggle('labelLocked', locked);
+    lockButton.addEventListener('click', () => {
+      const current = new Set(state.lockedLabels || []);
+      if (current.has(key)) current.delete(key);
+      else current.add(key);
+      state.lockedLabels = Array.from(current);
+      saveStateToStorage();
+      renderLabels();
+    });
+
     row.appendChild(name);
     row.appendChild(input);
+    row.appendChild(lockButton);
     els.labels.appendChild(row);
   }
 }
@@ -1136,9 +1395,14 @@ function renderConditions() {
     cb.type = 'checkbox';
     cb.checked = Boolean(state.conditions[key]);
     cb.addEventListener('change', () => {
+      const wasMarked = Boolean(state.conditions[key]);
       state.conditions[key] = cb.checked;
       saveStateToStorage();
       renderPreRoll();
+      if (wasMarked && !cb.checked) {
+        const trigger = cond?.clear_trigger || CONDITION_CLEARING_TRIGGERS[key];
+        showToast(trigger ? `Condition cleared. Remember: ${trigger}` : 'Condition cleared.');
+      }
     });
 
     const txt = document.createElement('div');
@@ -1151,13 +1415,21 @@ function renderConditions() {
     const desc = document.createElement('div');
     desc.className = 'desc';
     desc.textContent = describeConditionPenalty(key, cond);
+    const clear = document.createElement('div');
+    clear.className = 'conditionClearTrigger';
+    clear.textContent = `Clear: ${cond?.clear_trigger || CONDITION_CLEARING_TRIGGERS[key] || 'Follow the move or fiction.'}`;
 
     txt.appendChild(name);
     txt.appendChild(desc);
+    txt.appendChild(clear);
 
     row.appendChild(cb);
     row.appendChild(txt);
     els.conditions.appendChild(row);
+  }
+
+  if (els.commonConditionClearHint) {
+    els.commonConditionClearHint.textContent = COMMON_CONDITION_CLEARING;
   }
 }
 
@@ -1183,30 +1455,107 @@ function renderShiftSelectors() {
   }
 }
 
-function shiftLabel(upKey, downKey) {
+async function shiftLabel(upKey, downKey) {
   if (!upKey || !downKey || upKey === downKey) return;
-
-  let capped = false;
-
-  const upNow = Number(state.labels[upKey] ?? 0);
-  const downNow = Number(state.labels[downKey] ?? 0);
-
-  const upNext = upNow + 1;
-  const downNext = downNow - 1;
-
-  if (upNext > LABEL_MAX || upNext < LABEL_MIN) capped = true;
-  if (downNext > LABEL_MAX || downNext < LABEL_MIN) capped = true;
-
-  state.labels[upKey] = clampLabel(upNext);
-  state.labels[downKey] = clampLabel(downNext);
-
-  saveStateToStorage();
-  renderLabels();
-  renderPreRoll();
-
-  if (capped) {
-    showToast('Label capped. You must mark a Condition.');
+  const plan = planLabelShift(state.labels, state.lockedLabels, upKey, downKey);
+  if (!plan.ok && plan.reason === 'locked') {
+    showToast('Unlock a Label before shifting it.');
+    return false;
   }
+  const applyShift = () => {
+    Object.assign(state.labels, plan.labels);
+    saveStateToStorage();
+    renderLabels();
+    renderPreRoll();
+  };
+
+  if (!plan.needsCondition) {
+    applyShift();
+    return true;
+  }
+
+  const cappedLabel = plan.cappedLabels[0];
+  const capValue = cappedLabel.value;
+  const marked = await chooseConditionToMark(`Label is already at cap (${capValue}). Mark a Condition instead:`);
+  if (!marked) return false;
+  applyShift();
+  showToast(`${LABEL_DISPLAY[cappedLabel.key] || cappedLabel.key} stayed at its cap; a Condition was marked.`);
+  return true;
+}
+
+function chooseConditionToMark(message, onSelect) {
+  if (!els.conditionMarkDialog || !els.conditionMarkOptions) return Promise.resolve(false);
+  const unmarked = Object.keys(state.conditions || {}).filter((key) => !state.conditions[key]);
+  if (!unmarked.length) {
+    showToast('All Conditions are already marked.');
+    return Promise.resolve(false);
+  }
+
+  els.conditionMarkMessage.textContent = message;
+  els.conditionMarkOptions.replaceChildren();
+  return new Promise((resolve) => {
+    conditionMarkResolver = resolve;
+    for (const key of unmarked) {
+      const button = document.createElement('button');
+      button.className = 'btn primary';
+      button.type = 'button';
+      button.textContent = LABEL_DISPLAY[key] || key;
+      button.addEventListener('click', () => {
+        if (typeof onSelect === 'function') onSelect(key);
+        else state.conditions[key] = true;
+        saveStateToStorage();
+        renderConditions();
+        renderPreRoll();
+        finishConditionMark(true);
+      });
+      els.conditionMarkOptions.appendChild(button);
+    }
+    els.conditionMarkDialog.showModal();
+  });
+}
+
+function finishConditionMark(marked) {
+  if (conditionMarkResolver) {
+    const resolve = conditionMarkResolver;
+    conditionMarkResolver = null;
+    resolve(Boolean(marked));
+  }
+  if (els.conditionMarkDialog?.open) els.conditionMarkDialog.close();
+}
+
+function renderSingleLabelShiftChoice(container) {
+  const row = document.createElement('div');
+  row.className = 'fieldGrid';
+  const select = document.createElement('select');
+  const locked = new Set(state.lockedLabels || []);
+  for (const key of LABEL_ORDER.filter((label) => !locked.has(label))) {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = LABEL_DISPLAY[key] || key;
+    select.appendChild(option);
+  }
+  const apply = document.createElement('button');
+  apply.className = 'btn secondary';
+  apply.type = 'button';
+  apply.textContent = 'Apply shift down';
+  apply.addEventListener('click', async () => {
+    const key = select.value;
+    if (!key) return;
+    const current = Number(state.labels[key] ?? 0);
+    if (current - 1 < LABEL_MIN) {
+      const marked = await chooseConditionToMark(`Label is already at cap (${LABEL_MIN}). Mark a Condition instead:`);
+      if (!marked) return;
+    } else {
+      state.labels[key] = current - 1;
+    }
+    saveStateToStorage();
+    renderLabels();
+    renderPreRoll();
+    row.remove();
+  });
+  row.appendChild(select);
+  row.appendChild(apply);
+  container.appendChild(row);
 }
 
 function renderPlaybookSelect() {
@@ -1243,8 +1592,7 @@ function renderPlaybookSelect() {
 }
 
 function renderPlaybookPdfLinks() {
-  const fileName = PLAYBOOK_PDF_BY_ID[state.playbook] || null;
-  const href = fileName ? `playbooks/${fileName}` : '';
+  const href = (inSession() && sharedReferenceUrl !== null ? sharedReferenceUrl : localStorage.getItem(REFERENCE_PDF_URL_KEY) || '').trim();
   const pbName = gameData?.playbooks?.[state.playbook]?.name || 'this playbook';
   const links = [els.playbookPdfSelectLink, els.playbookPdfCreateLink, els.playbookPdfPlayLink];
 
@@ -1258,8 +1606,128 @@ function renderPlaybookPdfLinks() {
 
     link.hidden = false;
     link.href = href;
-    link.setAttribute('aria-label', `Open ${pbName} playbook PDF in a new tab`);
+    link.setAttribute('aria-label', `Open reference PDFs for ${pbName} in a new tab`);
   }
+}
+
+function renderReferencePdfLinks() {
+  const localUrl = (localStorage.getItem(REFERENCE_PDF_URL_KEY) || '').trim();
+  const url = (inSession() && sharedReferenceUrl !== null ? sharedReferenceUrl : localUrl).trim();
+  for (const [link, hint] of [
+    [els.homeReferencePdfLink, els.homeReferencePdfHint],
+    [els.gmReferencePdfLink, els.gmReferencePdfHint],
+  ]) {
+    if (!link || !hint) continue;
+    const configured = Boolean(url);
+    link.hidden = !configured;
+    hint.hidden = configured;
+    if (configured) link.href = url;
+  }
+  const tableLink = document.getElementById('tableReferencePdfLink');
+  tableLink.hidden = !url;
+  if (url) tableLink.href = url;
+  if (els.referencePdfUrlInput) els.referencePdfUrlInput.value = localUrl;
+}
+
+async function saveReferencePdfUrl() {
+  const url = (els.referencePdfUrlInput?.value || '').trim();
+  if (url && !/^(https?:\/\/|file:\/\/|\/|\.\/)/i.test(url)) {
+    showToast('Enter an http, https, file, or site-relative URL.');
+    return false;
+  }
+  if (inSession() && getActiveSession()?.role === 'gm') {
+    try {
+      await broadcastGmBroadcast(REFERENCE_EVENT_PREFIX + url, getDisplayName() || 'GM');
+      sharedReferenceUrl = url;
+    } catch (error) {
+      showToast(`Could not share reference URL: ${error?.message || 'unknown error'}`);
+      return false;
+    }
+  }
+  if (url) localStorage.setItem(REFERENCE_PDF_URL_KEY, url);
+  else localStorage.removeItem(REFERENCE_PDF_URL_KEY);
+  renderReferencePdfLinks();
+  els.referenceSettingsDialog?.close();
+  renderPlaybookPdfLinks();
+  showToast(inSession() && getActiveSession()?.role === 'gm' ? 'Reference URL shared with the table.' : (url ? 'Reference URL saved on this device.' : 'Reference URL cleared.'));
+  return true;
+}
+
+function makeInfluenceId() {
+  return globalThis.crypto?.randomUUID?.() || `influence-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function renderInfluenceLists() {
+  const renderList = (container, fieldName, includeAdult) => {
+    if (!container) return;
+    container.replaceChildren();
+    const entries = Array.isArray(state[fieldName]) ? state[fieldName] : [];
+
+    entries.forEach((entry, index) => {
+      const row = document.createElement('div');
+      row.className = 'influenceEntry';
+      const name = document.createElement('input');
+      name.type = 'text';
+      name.value = entry.name || '';
+      name.placeholder = 'Name';
+      name.addEventListener('change', () => {
+        state[fieldName][index].name = name.value;
+        saveStateToStorage();
+      });
+      const notes = document.createElement('input');
+      notes.type = 'text';
+      notes.value = entry.notes || '';
+      notes.placeholder = 'Notes';
+      notes.addEventListener('change', () => {
+        state[fieldName][index].notes = notes.value;
+        saveStateToStorage();
+      });
+      row.appendChild(name);
+      row.appendChild(notes);
+
+      if (includeAdult) {
+        const adultLabel = document.createElement('label');
+        adultLabel.className = 'field small';
+        const adult = document.createElement('input');
+        adult.type = 'checkbox';
+        adult.checked = Boolean(entry.isAdult);
+        adult.addEventListener('change', () => {
+          state[fieldName][index].isAdult = adult.checked;
+          saveStateToStorage();
+        });
+        adultLabel.appendChild(adult);
+        adultLabel.appendChild(document.createTextNode('Adult'));
+        row.appendChild(adultLabel);
+      }
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn secondary';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', () => {
+        state[fieldName] = state[fieldName].filter((item) => item.id !== entry.id);
+        saveStateToStorage();
+        renderInfluenceLists();
+        renderOverrideAreaForCurrentAction();
+      });
+      row.appendChild(remove);
+      container.appendChild(row);
+    });
+
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn secondary';
+    add.textContent = 'Add person';
+    add.addEventListener('click', () => {
+      state[fieldName] = [...entries, { id: makeInfluenceId(), name: '', notes: '', ...(includeAdult ? { isAdult: false } : {}) }];
+      saveStateToStorage();
+      renderInfluenceLists();
+    });
+    container.appendChild(add);
+  };
+
+  renderList(els.influenceOverMe, 'influenceOverMe', true);
+  renderList(els.influenceIHave, 'influenceIHave', false);
 }
 
 function renderPotentialTrack() {
@@ -1290,7 +1758,7 @@ function renderPotentialTrack() {
     });
 
     const txt = document.createElement('div');
-    txt.className = 'name';
+    txt.className = 'srOnly';
     txt.textContent = `Potential ${i + 1}`;
 
     row.appendChild(cb);
@@ -1339,6 +1807,7 @@ function renderAdvancements() {
   for (let i = 0; i < ADULT_ADVANCEMENTS.length; i += 1) adultBoxes.push(Boolean(adult[i]));
 
   const stdCount = stdBoxes.filter(Boolean).length;
+  const potentialFull = Array.isArray(state.potentialTrack) && state.potentialTrack.filter(Boolean).length >= POTENTIAL_BOXES;
 
   els.advancements.replaceChildren();
 
@@ -1353,6 +1822,26 @@ function renderAdvancements() {
 
   els.advancements.appendChild(makeHeader(`Standard (${stdCount}/5 before Adult)`));
 
+  if (potentialFull) {
+    const prompt = document.createElement('div');
+    prompt.className = 'advancementPrompt';
+    const text = document.createElement('div');
+    text.textContent = 'Potential is full. Choose an advancement; Potential clears when you take one.';
+    const take = document.createElement('button');
+    take.className = 'btn primary';
+    take.type = 'button';
+    take.textContent = 'Take an Advancement';
+    take.addEventListener('click', () => {
+      const next = Array.from(els.advancements.querySelectorAll('input[type="checkbox"]'))
+        .find((input) => !input.checked && !input.disabled);
+      next?.focus();
+      next?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    prompt.appendChild(text);
+    prompt.appendChild(take);
+    els.advancements.appendChild(prompt);
+  }
+
   for (let i = 0; i < STANDARD_ADVANCEMENTS.length; i += 1) {
     const row = document.createElement('label');
     row.className = 'moveCheck';
@@ -1364,8 +1853,15 @@ function renderAdvancements() {
       const nextStd = [...stdBoxes];
       nextStd[i] = cb.checked;
       state.advancements = { ...adv, standard: nextStd, adult: adultBoxes };
+      if (cb.checked && potentialFull) state.potentialTrack = [false, false, false, false, false];
+      if (cb.checked && i === 6) state.momentOfTruth.unlocked = true;
       saveStateToStorage();
+      applyPlaybookMoveSelectionPolicy();
       renderAdvancements();
+      renderPotentialTrack();
+      renderPlaybookMovesChecklist();
+      renderActionSelector();
+      renderMomentOfTruthPanel();
     });
 
     const txt = document.createElement('div');
@@ -1390,11 +1886,21 @@ function renderAdvancements() {
     cb.disabled = adultLocked;
     cb.addEventListener('change', () => {
       if (adultLocked) return;
+      if (i === 0 && cb.checked && !state.momentOfTruth.used) {
+        cb.checked = false;
+        showToast('Use your first Moment of Truth before unlocking it again.');
+        return;
+      }
       const nextAdult = [...adultBoxes];
       nextAdult[i] = cb.checked;
       state.advancements = { ...adv, standard: stdBoxes, adult: nextAdult };
+      if (cb.checked && potentialFull) state.potentialTrack = [false, false, false, false, false];
+      if (cb.checked && i === 0) state.momentOfTruth.unlockedSecond = true;
       saveStateToStorage();
       renderAdvancements();
+      renderPotentialTrack();
+      renderActionSelector();
+      renderMomentOfTruthPanel();
     });
 
     const txt = document.createElement('div');
@@ -1412,6 +1918,20 @@ function renderAdvancements() {
     hint.textContent = 'Adult advancements unlock after you take 5 standard advancements.';
     els.advancements.appendChild(hint);
   }
+
+  const overrideRow = document.createElement('label');
+  overrideRow.className = 'moveCheck';
+  const override = document.createElement('input');
+  override.type = 'checkbox';
+  override.checked = Boolean(state.houseRulesAdultMoveOverride);
+  override.addEventListener('change', () => {
+    state.houseRulesAdultMoveOverride = override.checked;
+    saveStateToStorage();
+    renderActionSelector();
+  });
+  overrideRow.appendChild(override);
+  overrideRow.appendChild(Object.assign(document.createElement('span'), { textContent: 'Allow Adult Moves (house rule)' }));
+  els.advancements.appendChild(overrideRow);
 
   const pbId = state.playbook;
   const extra = state.advancementsExtraByPlaybook && typeof state.advancementsExtraByPlaybook === 'object'
@@ -1453,6 +1973,357 @@ function renderAdvancements() {
       els.advancements.appendChild(row);
     }
   }
+
+  const foreignMoveSlots = extraOtherPlaybookMoveSlots(state);
+  if (foreignMoveSlots > 0) {
+    els.advancements.appendChild(makeHeader('Moves from another playbook'));
+    for (let index = 0; index < foreignMoveSlots; index += 1) {
+      renderOtherPlaybookMoveSlot(index);
+    }
+  }
+
+  if (adultBoxes[4] && !state.advancementChoices?.labelLockApplied) {
+    renderLabelLockAdvancement();
+  }
+}
+
+function renderLabelLockAdvancement() {
+  const panel = document.createElement('div');
+  panel.className = 'advancementPrompt';
+  panel.appendChild(Object.assign(document.createElement('div'), {
+    textContent: 'Complete this advancement: lock one Label, then add +1 to another Label.',
+  }));
+
+  const availableToLock = LABEL_ORDER.filter((key) => !state.lockedLabels?.includes(key));
+  const availableForBonus = LABEL_ORDER.filter((key) => !state.lockedLabels?.includes(key) && Number(state.labels[key] || 0) < LABEL_MAX);
+  const lockedSelect = document.createElement('select');
+  const bonusSelect = document.createElement('select');
+  for (const [select, keys] of [[lockedSelect, availableToLock], [bonusSelect, availableForBonus]]) {
+    for (const key of keys) {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = LABEL_DISPLAY[key] || key;
+      select.appendChild(option);
+    }
+  }
+
+  const apply = document.createElement('button');
+  apply.className = 'btn primary';
+  apply.type = 'button';
+  apply.textContent = 'Apply Advancement';
+  apply.disabled = !lockedSelect.options.length || !bonusSelect.options.length;
+  apply.addEventListener('click', () => {
+    if (lockedSelect.value === bonusSelect.value) {
+      showToast('Choose a different Label for the +1.');
+      return;
+    }
+    state.lockedLabels = Array.from(new Set([...(state.lockedLabels || []), lockedSelect.value]));
+    state.labels[bonusSelect.value] = clampLabel(Number(state.labels[bonusSelect.value] || 0) + 1);
+    state.advancementChoices = {
+      ...(state.advancementChoices || {}),
+      labelLockApplied: true,
+      lockedLabel: lockedSelect.value,
+      bonusLabel: bonusSelect.value,
+    };
+    saveStateToStorage();
+    renderLabels();
+    renderAdvancements();
+    renderPreRoll();
+  });
+  panel.appendChild(lockedSelect);
+  panel.appendChild(bonusSelect);
+  panel.appendChild(apply);
+  els.advancements.appendChild(panel);
+}
+
+function renderOtherPlaybookMoveSlot(index) {
+  const row = document.createElement('div');
+  row.className = 'moveCheck';
+  const selected = state.otherPlaybookMoves?.[index] || { playbookId: '', moveId: '' };
+  const playbookSelect = document.createElement('select');
+  const availablePlaybooks = Object.entries(gameData?.playbooks || {})
+    .filter(([id, playbook]) => id !== state.playbook && (playbook.playbook_moves || []).length > 0);
+  for (const [id, playbook] of availablePlaybooks) {
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = playbook.name || id;
+    playbookSelect.appendChild(option);
+  }
+  if (!availablePlaybooks.some(([id]) => id === selected.playbookId)) {
+    playbookSelect.value = availablePlaybooks[0]?.[0] || '';
+  } else {
+    playbookSelect.value = selected.playbookId;
+  }
+
+  const moveSelect = document.createElement('select');
+  const selectedPlaybook = gameData?.playbooks?.[playbookSelect.value];
+  for (const move of selectedPlaybook?.playbook_moves || []) {
+    const option = document.createElement('option');
+    option.value = move.id;
+    option.textContent = move.name;
+    moveSelect.appendChild(option);
+  }
+  moveSelect.value = (selected.playbookId === playbookSelect.value ? selected.moveId : '') || moveSelect.options[0]?.value || '';
+
+  const saveSelection = () => {
+    const next = Array.isArray(state.otherPlaybookMoves) ? [...state.otherPlaybookMoves] : [];
+    while (next.length <= index) next.push({ playbookId: '', moveId: '' });
+    next[index] = { playbookId: playbookSelect.value, moveId: moveSelect.value };
+    state.otherPlaybookMoves = next;
+    saveStateToStorage();
+    renderActionSelector();
+  };
+  playbookSelect.addEventListener('change', () => {
+    const nextPlaybook = gameData?.playbooks?.[playbookSelect.value];
+    moveSelect.replaceChildren();
+    for (const move of nextPlaybook?.playbook_moves || []) {
+      const option = document.createElement('option');
+      option.value = move.id;
+      option.textContent = move.name;
+      moveSelect.appendChild(option);
+    }
+    saveSelection();
+  });
+  moveSelect.addEventListener('change', saveSelection);
+
+  const saveButton = document.createElement('button');
+  saveButton.type = 'button';
+  saveButton.className = 'btn secondary';
+  saveButton.textContent = 'Save extra move';
+  saveButton.addEventListener('click', saveSelection);
+
+  row.appendChild(Object.assign(document.createElement('span'), { className: 'name', textContent: `Extra move ${index + 1}` }));
+  row.appendChild(playbookSelect);
+  row.appendChild(moveSelect);
+  row.appendChild(saveButton);
+  els.advancements.appendChild(row);
+}
+
+function renderMomentOfTruthPanel() {
+  if (!els.momentOfTruthPanel) return;
+  els.momentOfTruthPanel.replaceChildren();
+  const moment = state.momentOfTruth || { unlocked: false, used: false, unlockedSecond: false, usedSecond: false };
+  const playbook = gameData?.playbooks?.[state.playbook];
+  const text = playbook?.moment_of_truth?.description || playbook?.moment_of_truth || state.momentOfTruth.customText || 'Moment of Truth text is not included in the game data. Add a note from your playbook or open the reference PDF.';
+  const description = document.createElement('p');
+  description.className = 'desc';
+  description.textContent = text;
+  els.momentOfTruthPanel.appendChild(description);
+
+  if (!playbook?.moment_of_truth) {
+    const textInput = document.createElement('textarea');
+    textInput.rows = 3;
+    textInput.placeholder = 'Optional Moment of Truth text or table reminder';
+    textInput.value = state.momentOfTruth.customText || '';
+    textInput.addEventListener('change', () => {
+      state.momentOfTruth.customText = textInput.value;
+      saveStateToStorage();
+    });
+    els.momentOfTruthPanel.appendChild(textInput);
+  }
+
+  const status = document.createElement('div');
+  status.className = 'muted';
+  status.textContent = `First use: ${moment.used ? 'Used' : (moment.unlocked ? 'Unlocked' : 'Locked')}`;
+  els.momentOfTruthPanel.appendChild(status);
+  if (moment.unlocked && !moment.used) {
+    const useButton = document.createElement('button');
+    useButton.className = 'btn primary';
+    useButton.type = 'button';
+    useButton.textContent = 'Use Moment of Truth';
+    useButton.addEventListener('click', () => {
+      state.momentOfTruth.used = true;
+      saveStateToStorage();
+      renderMomentOfTruthPanel();
+      showToast('Moment of Truth used. Lock a Label as part of the resolution.');
+    });
+    els.momentOfTruthPanel.appendChild(useButton);
+  }
+
+  if (moment.unlockedSecond) {
+    const secondStatus = document.createElement('div');
+    secondStatus.className = 'muted';
+    secondStatus.textContent = `Second use: ${moment.usedSecond ? 'Used' : 'Unlocked'}`;
+    els.momentOfTruthPanel.appendChild(secondStatus);
+    if (!moment.usedSecond) {
+      const useSecond = document.createElement('button');
+      useSecond.className = 'btn secondary';
+      useSecond.type = 'button';
+      useSecond.textContent = 'Use Moment of Truth again';
+      useSecond.addEventListener('click', () => {
+        state.momentOfTruth.usedSecond = true;
+        saveStateToStorage();
+        renderMomentOfTruthPanel();
+        showToast('Moment of Truth used again. Lock a Label as part of the resolution.');
+      });
+      els.momentOfTruthPanel.appendChild(useSecond);
+    }
+  }
+
+  if (moment.used || moment.usedSecond) {
+    const row = document.createElement('div');
+    row.className = 'buttonRow';
+    const select = document.createElement('select');
+    for (const key of LABEL_ORDER.filter((label) => !state.lockedLabels?.includes(label))) {
+      const option = document.createElement('option');
+      option.value = key;
+      option.textContent = LABEL_DISPLAY[key] || key;
+      select.appendChild(option);
+    }
+    const lockButton = document.createElement('button');
+    lockButton.className = 'btn secondary';
+    lockButton.type = 'button';
+    lockButton.textContent = 'Lock Label';
+    lockButton.disabled = !select.options.length;
+    lockButton.addEventListener('click', () => {
+      if (!select.value) return;
+      state.lockedLabels = Array.from(new Set([...(state.lockedLabels || []), select.value]));
+      saveStateToStorage();
+      renderLabels();
+      renderMomentOfTruthPanel();
+    });
+    row.appendChild(select);
+    row.appendChild(lockButton);
+    els.momentOfTruthPanel.appendChild(row);
+  }
+}
+
+function renderEndSessionStep() {
+  if (!els.endSessionStep) return;
+  els.endSessionStep.replaceChildren();
+  const question = document.createElement('p');
+  question.textContent = END_OF_SESSION_QUESTIONS[endSessionStep];
+  els.endSessionStep.appendChild(question);
+
+  const addInput = (key, labelText, multiline = false) => {
+    const label = document.createElement('label');
+    label.className = 'field';
+    const caption = document.createElement('span');
+    caption.textContent = labelText;
+    const input = document.createElement(multiline ? 'textarea' : 'input');
+    if (multiline) input.rows = 2;
+    else input.type = 'text';
+    input.value = endSessionDraft[key] || '';
+    input.dataset.draftKey = key;
+    label.appendChild(caption);
+    label.appendChild(input);
+    els.endSessionStep.appendChild(label);
+  };
+
+  const addSelect = (key, labelText, options) => {
+    const label = document.createElement('label');
+    label.className = 'field';
+    const caption = document.createElement('span');
+    caption.textContent = labelText;
+    const select = document.createElement('select');
+    select.dataset.draftKey = key;
+    for (const [value, text] of options) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      select.appendChild(option);
+    }
+    select.value = endSessionDraft[key] || options[0]?.[0] || '';
+    label.appendChild(caption);
+    label.appendChild(select);
+    els.endSessionStep.appendChild(label);
+    return select;
+  };
+
+  if (endSessionStep === 0) {
+    addInput('closerName', 'Teammate');
+    addInput('closerExplanation', 'Who made you feel welcome, and how?', true);
+    const reward = addSelect('closerReward', 'Then', [['potential', 'Mark Potential'], ['clear_condition', 'Clear a Condition']]);
+    reward.addEventListener('change', () => {
+      captureEndSessionDraft();
+      renderEndSessionStep();
+    });
+    if (reward.value === 'clear_condition') {
+      const marked = Object.entries(state.conditions || {}).filter(([, value]) => value);
+      if (marked.length) addSelect('conditionToClear', 'Condition to clear', marked.map(([key]) => [key, gameData?.system?.conditions?.[key]?.name || key]));
+      else els.endSessionStep.appendChild(Object.assign(document.createElement('div'), { className: 'hint', textContent: 'No marked Conditions to clear; choose Mark Potential instead.' }));
+    }
+  } else if (endSessionStep === 1) {
+    addInput('selfImageExplanation', 'How do you see yourself now?', true);
+    addSelect('labelUp', 'Shift up', LABEL_ORDER.map((key) => [key, LABEL_DISPLAY[key] || key]));
+    addSelect('labelDown', 'Shift down', LABEL_ORDER.map((key) => [key, LABEL_DISPLAY[key] || key]));
+  } else {
+    addInput('awayExplanation', 'Why do you feel detached?', true);
+    addInput('awayName', 'Teammate');
+    addSelect('awayOutcome', 'Then', [['take_influence', 'Take Influence over them'], ['lose_influence', 'Lose their Influence over you']]);
+  }
+
+  if (els.endSessionNext) els.endSessionNext.textContent = endSessionStep === 2 ? 'Finish' : 'Continue';
+}
+
+function captureEndSessionDraft() {
+  for (const field of els.endSessionStep.querySelectorAll('[data-draft-key]')) {
+    endSessionDraft[field.dataset.draftKey] = field.value;
+  }
+}
+
+async function applyEndSessionDraft() {
+  const closerName = (endSessionDraft.closerName || '').trim();
+  const awayName = (endSessionDraft.awayName || '').trim();
+  if (!closerName || !awayName) {
+    showToast('Add a teammate for the closer and growing-away questions.');
+    return false;
+  }
+  if (endSessionDraft.closerReward === 'clear_condition'
+    && (!endSessionDraft.conditionToClear || !state.conditions[endSessionDraft.conditionToClear])) {
+    showToast('Choose a marked Condition to clear, or go back and mark Potential.');
+    return false;
+  }
+  if (endSessionDraft.labelUp === endSessionDraft.labelDown) {
+    showToast('Choose different Labels to shift up and down.');
+    return false;
+  }
+
+  const shifted = await shiftLabel(endSessionDraft.labelUp, endSessionDraft.labelDown);
+  if (!shifted) return false;
+
+  const closerEntry = { id: makeInfluenceId(), name: closerName, notes: endSessionDraft.closerExplanation || '', isAdult: false };
+  state.influenceOverMe = [...(state.influenceOverMe || []), closerEntry];
+  if (endSessionDraft.closerReward === 'potential') {
+    markPotential();
+  } else if (endSessionDraft.conditionToClear && state.conditions[endSessionDraft.conditionToClear]) {
+    state.conditions[endSessionDraft.conditionToClear] = false;
+  }
+
+  if (endSessionDraft.awayOutcome === 'take_influence') {
+    state.influenceIHave = [...(state.influenceIHave || []), { id: makeInfluenceId(), name: awayName, notes: endSessionDraft.awayExplanation || '' }];
+  } else {
+    state.influenceOverMe = (state.influenceOverMe || []).filter((entry) => entry.name.toLowerCase() !== awayName.toLowerCase());
+  }
+
+  state.endOfSession = {
+    completedAt: new Date().toISOString(),
+    closerExplanation: endSessionDraft.closerExplanation || '',
+    selfImageExplanation: endSessionDraft.selfImageExplanation || '',
+    awayExplanation: endSessionDraft.awayExplanation || '',
+  };
+  saveStateToStorage();
+  renderInfluenceLists();
+  renderConditions();
+  renderPotentialTrack();
+  renderAdvancements();
+  if (inSession()) {
+    const reward = endSessionDraft.closerReward === 'potential' ? 'marked Potential' : `cleared ${endSessionDraft.conditionToClear}`;
+    const away = endSessionDraft.awayOutcome === 'take_influence' ? `took Influence over ${awayName}` : `removed ${awayName}'s Influence`;
+    const summary = `End of Session: grew closer to ${closerName}, ${reward}; shifted ${endSessionDraft.labelUp} up and ${endSessionDraft.labelDown} down; ${away}.`;
+    void broadcastCharacterUpdate(summary, state.heroName || getDisplayName() || state.characterName)
+      .catch((error) => showToast(`Could not share End of Session summary: ${error?.message || 'unknown error'}`));
+  }
+  els.endSessionDialog?.close();
+  showToast('End of Session changes applied.');
+  return true;
+}
+
+function openEndSessionWizard() {
+  endSessionStep = 0;
+  endSessionDraft = {};
+  renderEndSessionStep();
+  els.endSessionDialog?.showModal();
 }
 
 function renderPlaybookEdgeArea() {
@@ -1976,10 +2847,12 @@ function renderPlaybookEdgeArea() {
           showToast('Choose different labels for up/down.');
           return;
         }
-        shiftLabel(up.value, down.value);
-        state.joined.shifted = true;
-        saveStateToStorage();
-        renderPlaybookEdgeArea();
+        void shiftLabel(up.value, down.value).then((applied) => {
+          if (!applied) return;
+          state.joined.shifted = true;
+          saveStateToStorage();
+          renderPlaybookEdgeArea();
+        });
       });
 
       const row = document.createElement('div');
@@ -3657,13 +4530,25 @@ function getSelectedActionId() {
   return els.actionSelector.value || '';
 }
 
+function renderOverrideAreaForCurrentAction() {
+  renderPreRoll();
+}
+
 function getPlaybookRollMovesSelected() {
   const pb = gameData?.playbooks?.[state.playbook];
   if (!pb) return [];
   const moves = pb.playbook_moves || [];
-  return moves
+  const currentMoves = moves
     .filter((m) => state.selectedMoves.includes(m.id))
     .filter((m) => m.type === 'roll');
+  const extraMoves = (state.otherPlaybookMoves || [])
+    .slice(0, extraOtherPlaybookMoveSlots(state))
+    .map((entry) => {
+      const move = gameData?.playbooks?.[entry.playbookId]?.playbook_moves?.find((item) => item.id === entry.moveId);
+      return move ? { ...move, id: `other::${entry.playbookId}::${entry.moveId}` } : null;
+    })
+    .filter((move) => move?.type === 'roll');
+  return [...currentMoves, ...extraMoves];
 }
 
 function renderActionSelector() {
@@ -3683,13 +4568,16 @@ function renderActionSelector() {
   };
 
   const basics = Object.entries(gameData.basic_moves || {}).map(([id, m]) => ({ id, name: m.name }));
-  const adults = Object.entries(gameData.adult_moves || {}).map(([id, m]) => ({ id, name: m.name }));
+  const adultMoveAccess = hasAdultMoveAccess(state);
+  const adults = adultMoveAccess
+    ? Object.entries(gameData.adult_moves || {}).map(([id, m]) => ({ id, name: m.name }))
+    : [];
   const playbookRolls = getPlaybookRollMovesSelected().map((m) => ({ id: m.id, name: m.name }));
   const specials = Object.values(SPECIAL_MOVES).map((m) => ({ id: m.id, name: m.name }));
 
   addGroup('Basic Moves', basics);
   addGroup('Playbook Moves', playbookRolls.length ? playbookRolls : [{ id: '', name: '(none selected)' }]);
-  addGroup('Adult Moves', adults);
+  addGroup('Adult Moves', adults.length ? adults : [{ id: '', name: '(Unlock via an Adult Move advancement)' }]);
   addGroup('Special Moves', specials);
 
   // If selection invalid, default to first basic move.
@@ -3710,6 +4598,59 @@ function renderOverrideArea(move) {
   if (move.id === 'take_a_powerful_blow') {
     els.overrideArea.hidden = true;
     els.overrideArea.replaceChildren();
+    return;
+  }
+
+  if (move.id === 'reject_influence') {
+    els.overrideArea.hidden = false;
+    els.overrideArea.replaceChildren();
+    const title = document.createElement('div');
+    title.className = 'title';
+    title.textContent = 'Who is exerting Influence over you?';
+    const select = document.createElement('select');
+    const customOption = document.createElement('option');
+    customOption.value = '__custom__';
+    customOption.textContent = 'Enter someone else';
+    select.appendChild(customOption);
+    for (const entry of state.influenceOverMe || []) {
+      const option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = `${entry.name}${entry.isAdult ? ' (adult)' : ''}`;
+      select.appendChild(option);
+    }
+    const preferred = (state.influenceOverMe || []).some((entry) => entry.id === state.rejectInfluenceTargetId)
+      ? state.rejectInfluenceTargetId
+      : '__custom__';
+    select.value = preferred;
+    const quickName = document.createElement('input');
+    quickName.type = 'text';
+    quickName.placeholder = 'Name';
+    quickName.value = state.rejectInfluenceTargetName || '';
+    quickName.hidden = select.value !== '__custom__';
+    select.addEventListener('change', () => {
+      state.rejectInfluenceTargetId = select.value === '__custom__' ? '' : select.value;
+      quickName.hidden = select.value !== '__custom__';
+      saveStateToStorage();
+    });
+    quickName.addEventListener('change', () => {
+      state.rejectInfluenceTargetName = quickName.value.trim();
+      if (state.rejectInfluenceTargetName) {
+        const existing = (state.influenceOverMe || []).find((entry) => entry.name.toLowerCase() === state.rejectInfluenceTargetName.toLowerCase());
+        if (existing) {
+          state.rejectInfluenceTargetId = existing.id;
+        } else {
+          const entry = { id: makeInfluenceId(), name: state.rejectInfluenceTargetName, notes: '', isAdult: false };
+          state.influenceOverMe = [...(state.influenceOverMe || []), entry];
+          state.rejectInfluenceTargetId = entry.id;
+        }
+      saveStateToStorage();
+        renderInfluenceLists();
+        renderPreRoll();
+      }
+    });
+    els.overrideArea.appendChild(title);
+    els.overrideArea.appendChild(select);
+    els.overrideArea.appendChild(quickName);
     return;
   }
 
@@ -3844,11 +4785,11 @@ function findPlaybookMoveName(moveId) {
 
 function getRollContext(actionId) {
   return buildRollContext(actionId, {
-    forward: els.forward?.value,
+    forward: els.forward?.value ?? state.forwardMod,
     manualOngoing: els.ongoingMod?.value ?? state.ongoingMod,
     otherMod: els.otherMod?.value,
     bullHeartBonus: els.bullHeartOngoing?.checked ? 1 : 0,
-    teamPool: els.teamPool?.value,
+    teamPool: inSession() ? sharedTeamPool : els.teamPool?.value,
     wantSpendTeam: els.spendTeam?.checked,
     wantPlus2: els.teamSpendPlus2?.checked,
   });
@@ -3871,66 +4812,181 @@ function renderPreRoll() {
 
   renderOverrideArea(move);
 
+  const description = document.createElement('p');
+  description.textContent = move.description || move.name;
+  const summary = document.createElement('strong');
+  const signed = (value) => `${value >= 0 ? '+' : ''}${value}`;
+  summary.textContent = `Total Modifier: ${signed(ctx.totalModifier)}`;
   const parts = [];
-  parts.push(`Move: ${move.name}`);
-  parts.push(move.description ? `\n${move.description}` : '');
-
-  const labelText = ctx.labelKey === 'conditions_count'
-    ? `+${ctx.labelMod} (marked Conditions)`
-    : (ctx.labelKey === 'none'
-      ? '+0'
-      : `${ctx.labelMod >= 0 ? '+' : ''}${ctx.labelMod} (${LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey})`);
-
-  const penaltyText = ctx.penaltyInfo.total === 0
-    ? '0'
-    : `${ctx.penaltyInfo.total} (${ctx.penaltyInfo.breakdown.map((b) => `${b.condition}`).join(', ')})`;
-
-  const bonusText = ctx.bonusInfo.total === 0
-    ? '+0'
-    : `${ctx.bonusInfo.total >= 0 ? '+' : ''}${ctx.bonusInfo.total} (${ctx.bonusInfo.breakdown.map((b) => b.source).join(', ')})`;
-
-  const teamText = ctx.wantSpendTeam
-    ? (ctx.spendTeam ? `+${ctx.desiredTeamBonus} (spent ${ctx.teamCost} Team)` : `+0 (need ${ctx.teamCost} Team)`)
-    : '+0';
-
-  const forwardText = ctx.forward ? `${ctx.forward >= 0 ? '+' : ''}${ctx.forward} (forward)` : '+0';
-
-  const ongoingSources = [];
-  if (ctx.manualOngoing) ongoingSources.push('Ongoing Mod');
-  for (const br of ctx.ongoingInfo.breakdown) ongoingSources.push(br.source);
-  const ongoingText = ctx.ongoing ? `${ctx.ongoing >= 0 ? '+' : ''}${ctx.ongoing} (${ongoingSources.join(', ')})` : '+0';
-
-  const bullHeartText = ctx.bullHeartBonus ? '+1 (Bull’s Heart)' : '+0';
-  const otherText = ctx.otherMod ? `${ctx.otherMod >= 0 ? '+' : ''}${ctx.otherMod} (other)` : '+0';
-
-  const formula = [
-    'Modifier preview:',
-    `${labelText} + (${penaltyText}) + ${bonusText} + ${ongoingText} + ${forwardText} + ${teamText} + ${bullHeartText} + ${otherText}`,
-  ].join('\n');
-
-  const pre = document.createElement('pre');
-  pre.textContent = `${parts.filter(Boolean).join('\n')}\n\n${formula}`;
-
-  els.preRoll.replaceChildren();
-  els.preRoll.appendChild(pre);
+  const add = (name, value) => { if (value) parts.push(`${name} ${signed(value)}`); };
+  add(ctx.labelKey === 'conditions_count' ? 'Marked Conditions' : (LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey), ctx.labelMod);
+  for (const item of ctx.penaltyInfo.breakdown) add(item.condition.charAt(0).toUpperCase() + item.condition.slice(1), item.value);
+  for (const item of ctx.bonusInfo.breakdown) add(item.source, item.value);
+  add('Ongoing', ctx.manualOngoing);
+  for (const item of ctx.ongoingInfo.breakdown) add(item.source, item.value);
+  add('Forward', ctx.forward);
+  add('Team', ctx.teamBonus);
+  add('Bull’s Heart', ctx.bullHeartBonus);
+  add('Other', ctx.otherMod);
+  const breakdown = document.createElement('div');
+  breakdown.className = 'modifierBreakdown';
+  breakdown.textContent = parts.length ? parts.join(' · ') : 'No active modifiers';
+  if (ctx.wantSpendTeam && !ctx.spendTeam) breakdown.textContent += ` · Need ${ctx.teamCost} Team to spend`;
+  els.preRoll.replaceChildren(description, summary, breakdown);
 }
 
 function markPotential() {
-  const arr = Array.isArray(state.potentialTrack) ? [...state.potentialTrack] : [];
-  while (arr.length < POTENTIAL_BOXES) arr.push(false);
-  const track = arr.slice(0, POTENTIAL_BOXES).map(Boolean);
+  const result = markPotentialTrack(state.potentialTrack);
+  if (!result.didMark) return { didMark: false, full: result.full };
 
-  const idx = track.findIndex((x) => !x);
-  if (idx === -1) return { didMark: false, full: true };
-
-  track[idx] = true;
-  state.potentialTrack = track;
+  state.potentialTrack = result.track;
   saveStateToStorage();
 
   renderPotentialTrack();
   renderAdvancements();
+  renderMomentOfTruthPanel();
 
   return { didMark: true, full: false };
+}
+
+function renderRejectInfluenceResolution(tier) {
+  const panel = document.createElement('div');
+  panel.className = 'rejectInfluenceChoices';
+  panel.appendChild(Object.assign(document.createElement('h4'), { textContent: 'Resolve Reject Someone\'s Influence' }));
+  const targetId = state.rejectInfluenceTargetId;
+  const target = (state.influenceOverMe || []).find((entry) => entry.id === targetId);
+  const targetName = target?.name || state.rejectInfluenceTargetName || 'this person';
+  panel.appendChild(Object.assign(document.createElement('p'), {
+    textContent: tier === '10+' ? 'Choose two different options.' : (tier === '7-9' ? 'Choose one option.' : 'On a miss, mark a Condition and shift Labels as the GM directs.'),
+  }));
+
+  if (tier === '6-') {
+    const mark = document.createElement('button');
+    mark.className = 'btn secondary';
+    mark.type = 'button';
+    mark.textContent = 'Mark a Condition';
+    mark.addEventListener('click', () => void chooseConditionToMark(
+      'Reject Influence miss: mark a Condition.',
+      (key) => applyRejectInfluenceOutcome(state, 'mark_condition', { conditionKey: key }),
+    ));
+
+    const up = document.createElement('select');
+    const down = document.createElement('select');
+    for (const key of LABEL_ORDER.filter((label) => !state.lockedLabels?.includes(label))) {
+      for (const select of [up, down]) {
+        const option = document.createElement('option');
+        option.value = key;
+        option.textContent = LABEL_DISPLAY[key] || key;
+        select.appendChild(option);
+      }
+    }
+    if (down.options.length > 1) down.selectedIndex = 1;
+    const shift = document.createElement('button');
+    shift.className = 'btn secondary';
+    shift.type = 'button';
+    shift.textContent = 'Apply GM Label Shift';
+    shift.addEventListener('click', () => {
+      void shiftLabel(up.value, down.value);
+    });
+    const controls = document.createElement('div');
+    controls.className = 'buttonRow';
+    controls.appendChild(mark);
+    controls.appendChild(up);
+    controls.appendChild(down);
+    controls.appendChild(shift);
+    panel.appendChild(controls);
+    els.resolution.appendChild(panel);
+    return;
+  }
+
+  const required = tier === '10+' ? 2 : 1;
+  const chosen = new Set();
+  const status = document.createElement('div');
+  status.className = 'muted';
+  status.textContent = `0/${required} chosen`;
+  const options = document.createElement('div');
+  options.className = 'buttonRow';
+
+  const refresh = () => {
+    status.textContent = `${chosen.size}/${required} chosen`;
+    for (const button of options.querySelectorAll('button[data-choice]')) {
+      button.disabled = chosen.size >= required || chosen.has(button.dataset.choice);
+    }
+  };
+  const complete = () => {
+    refresh();
+    if (chosen.size === required) options.dataset.complete = 'true';
+  };
+  const makeOption = (key, label, apply) => {
+    const button = document.createElement('button');
+    button.className = 'btn secondary';
+    button.type = 'button';
+    button.dataset.choice = key;
+    button.textContent = label;
+    button.addEventListener('click', async () => {
+      if (chosen.size >= required || chosen.has(key)) return;
+      const applied = await apply();
+      if (!applied) return;
+      chosen.add(key);
+      complete();
+    });
+    options.appendChild(button);
+  };
+
+  makeOption('clear_condition', 'Clear a Condition', () => new Promise((resolve) => {
+    const marked = Object.entries(state.conditions || {}).filter(([, value]) => Boolean(value));
+    if (!marked.length) {
+      showToast('No marked Condition to clear.');
+      resolve(false);
+      return;
+    }
+    const picker = document.createElement('div');
+    picker.className = 'buttonRow';
+    for (const [key] of marked) {
+      const button = document.createElement('button');
+      button.className = 'btn secondary';
+      button.type = 'button';
+      button.textContent = `Clear ${gameData?.system?.conditions?.[key]?.name || key}`;
+      button.addEventListener('click', () => {
+        if (!applyRejectInfluenceOutcome(state, 'clear_condition', { conditionKey: key })) {
+          picker.remove();
+          resolve(false);
+          return;
+        }
+        saveStateToStorage();
+        renderConditions();
+        renderPreRoll();
+        picker.remove();
+        resolve(true);
+      });
+      picker.appendChild(button);
+    }
+    panel.appendChild(picker);
+  }));
+  makeOption('forward', `Take +1 forward against ${targetName}`, async () => {
+    applyRejectInfluenceOutcome(state, 'forward');
+    if (els.forward) els.forward.value = String(state.forwardMod);
+    saveStateToStorage();
+    renderPreRoll();
+    return true;
+  });
+  makeOption('cancel_influence', `Cancel ${targetName}'s Influence`, async () => {
+    const entry = (state.influenceOverMe || []).find((item) => item.id === targetId)
+      || (state.influenceOverMe || []).find((item) => item.name.toLowerCase() === targetName.toLowerCase());
+    if (!entry) {
+      showToast('Add this person to Has Influence Over Me to track and cancel their Influence.');
+      return false;
+    }
+    if (!applyRejectInfluenceOutcome(state, 'cancel_influence', { targetId: entry.id })) return false;
+    saveStateToStorage();
+    renderInfluenceLists();
+    renderOverrideAreaForCurrentAction();
+    return true;
+  });
+
+  panel.appendChild(status);
+  panel.appendChild(options);
+  els.resolution.appendChild(panel);
 }
 
 function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
@@ -3942,18 +4998,30 @@ function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
   const total = diceSum + ctx.totalModifier;
   const tier = tierForTotal(total);
 
+  const selfishSpend = ctx.wantSpendTeam && ctx.spendTeam;
+
   // Consume forward and team spend.
   if (ctx.forward) {
+    state.forwardMod = 0;
     els.forward.value = '0';
+    saveStateToStorage();
   }
   if (ctx.wantSpendTeam) {
     els.spendTeam.checked = false;
     if (els.teamSpendPlus2) els.teamSpendPlus2.checked = false;
     if (ctx.spendTeam) {
-      const nextPool = Math.max(0, ctx.teamPool - ctx.teamCost);
-      state.teamPool = nextPool;
-      els.teamPool.value = String(nextPool);
-      saveStateToStorage();
+      if (inSession()) {
+        void adjustSharedTeamPool(-ctx.teamCost, 'selfish', getDisplayName() || state.heroName || state.characterName, ctx.teamBonus)
+          .then((teamPool) => {
+            sharedTeamPool = teamPool;
+            renderSharedTeamControls();
+          })
+          .catch((error) => showToast(error?.message || 'Could not spend shared Team.'));
+      } else {
+        state.teamPool = Math.max(0, ctx.teamPool - ctx.teamCost);
+        els.teamPool.value = String(state.teamPool);
+        saveStateToStorage();
+      }
     }
   }
   if (ctx.bullHeartBonus && els.bullHeartOngoing) {
@@ -4062,6 +5130,35 @@ function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
   if (diceVisual.children.length) els.resolution.appendChild(diceVisual);
   els.resolution.appendChild(pre);
 
+  if (move.id === 'reject_influence') renderRejectInfluenceResolution(tier);
+
+  if (selfishSpend) {
+    const prompt = document.createElement('div');
+    prompt.className = 'selfishTeamPrompt';
+    prompt.appendChild(Object.assign(document.createElement('p'), {
+      textContent: 'You spent Team selfishly. Choose a cost: shift one Label down or mark a Condition.',
+    }));
+
+    const costRow = document.createElement('div');
+    costRow.className = 'buttonRow';
+    const markButton = document.createElement('button');
+    markButton.className = 'btn secondary';
+    markButton.type = 'button';
+    markButton.textContent = 'Mark a Condition';
+    markButton.addEventListener('click', () => {
+      void chooseConditionToMark('Selfish Team spend: mark a Condition.');
+    });
+    const shiftButton = document.createElement('button');
+    shiftButton.className = 'btn secondary';
+    shiftButton.type = 'button';
+    shiftButton.textContent = 'Shift a Label down';
+    shiftButton.addEventListener('click', () => renderSingleLabelShiftChoice(prompt));
+    costRow.appendChild(markButton);
+    costRow.appendChild(shiftButton);
+    prompt.appendChild(costRow);
+    els.resolution.appendChild(prompt);
+  }
+
   if (inSession()) {
     void broadcastRollEvent({
       fromDisplayName: getDisplayName() || state.heroName || state.characterName || 'Player',
@@ -4089,6 +5186,9 @@ function renderDiceMode() {
 
 function renderAll() {
   ensurePlaybookDataDefaults(state);
+  document.getElementById('sheetHeroName').textContent = state.heroName || state.characterName || 'Unnamed Hero';
+  document.getElementById('sheetPlaybookName').textContent = gameData?.playbooks?.[state.playbook]?.name || state.playbook || '';
+  if (els.openEndSession) els.openEndSession.hidden = document.body.dataset.view !== 'play';
 
   els.characterName.value = state.characterName ?? '';
   els.heroName.value = state.heroName ?? '';
@@ -4145,10 +5245,12 @@ function renderAll() {
   els.teamHistory.value = state.teamHistory ?? '';
   els.relationshipsText.value = state.relationshipsText ?? '';
   els.influenceNotes.value = state.influenceNotes ?? '';
+  renderInfluenceLists();
 
   els.notes.value = state.notes ?? '';
   els.teamPool.value = String(Math.max(0, Number(state.teamPool ?? 0) || 0));
   if (els.ongoingMod) els.ongoingMod.value = String(Number(state.ongoingMod ?? 0) || 0);
+  if (els.forward) els.forward.value = String(Number(state.forwardMod ?? 0) || 0);
 
   renderPlaybookSelect();
 
@@ -4177,11 +5279,10 @@ function renderAll() {
   }
 
   if (els.bullHeartOngoingRow) {
-    const isBull = state.playbook === 'the_bull';
+    const isBull = state.playbook === 'the_bull' || (state.selectedMoves || []).includes('bulls_heart') || (state.otherPlaybookMoves || []).some((move) => move.moveId === 'bulls_heart');
     els.bullHeartOngoingRow.hidden = !isBull;
     if (!isBull && els.bullHeartOngoing) els.bullHeartOngoing.checked = false;
   }
-
   renderLabels();
   renderShiftSelectors();
   renderConditions();
@@ -4200,9 +5301,31 @@ function renderAll() {
   });
   renderGmTools();
   renderPreRoll();
+  renderReferencePdfLinks();
+  renderSharedTeamControls();
 }
 
 function wireEvents() {
+  const openTable = () => setView('table');
+  for (const id of ['tableBoardOpen', 'gmOpenTable', 'actionOpenTable']) {
+    document.getElementById(id).addEventListener('click', openTable);
+  }
+  document.getElementById('tableBack').addEventListener('click', () => setView(previousView));
+  document.getElementById('tableCreate').addEventListener('click', () => { void handleCreateSession(); });
+  document.getElementById('tableJoin').addEventListener('click', () => { void handleJoinSession(); });
+  document.body.dataset.sheetTab = 'play';
+  for (const button of document.querySelectorAll('button[data-sheet-tab]')) {
+    button.addEventListener('click', () => {
+      document.body.dataset.sheetTab = button.dataset.sheetTab;
+      for (const tab of document.querySelectorAll('button[data-sheet-tab]')) tab.setAttribute('aria-selected', String(tab === button));
+    });
+  }
+  for (const button of document.querySelectorAll('[data-gm-tab]')) {
+    button.addEventListener('click', () => {
+      for (const tab of document.querySelectorAll('[data-gm-tab]')) tab.setAttribute('aria-selected', String(tab === button));
+      for (const panel of document.querySelectorAll('[data-gm-panel]')) panel.hidden = panel.dataset.gmPanel !== button.dataset.gmTab;
+    });
+  }
   if (els.confirmAccept) {
     els.confirmAccept.addEventListener('click', () => {
       resolveConfirm(true);
@@ -4245,6 +5368,47 @@ function wireEvents() {
     });
   }
 
+  if (els.referenceSettingsOpen) {
+    els.referenceSettingsOpen.addEventListener('click', () => {
+      renderReferencePdfLinks();
+      els.referenceSettingsDialog?.showModal();
+    });
+  }
+  if (els.referenceSettingsCancel) els.referenceSettingsCancel.addEventListener('click', () => els.referenceSettingsDialog?.close());
+  if (els.referenceSettingsSave) {
+    els.referenceSettingsSave.addEventListener('click', (event) => {
+      event.preventDefault();
+      void saveReferencePdfUrl();
+    });
+  }
+  if (els.conditionMarkCancel) els.conditionMarkCancel.addEventListener('click', () => finishConditionMark(false));
+  if (els.conditionMarkDialog) {
+    els.conditionMarkDialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finishConditionMark(false);
+    });
+  }
+  if (els.openEndSession) els.openEndSession.addEventListener('click', openEndSessionWizard);
+  if (els.endSessionCancel) els.endSessionCancel.addEventListener('click', () => els.endSessionDialog?.close());
+  if (els.endSessionNext) {
+    els.endSessionNext.addEventListener('click', async (event) => {
+      event.preventDefault();
+      captureEndSessionDraft();
+      if (endSessionStep < 2) {
+        endSessionStep += 1;
+        renderEndSessionStep();
+        return;
+      }
+      await applyEndSessionDraft();
+    });
+  }
+  if (els.enterBattleDialog) {
+    els.enterBattleDialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      els.enterBattleDialog.close();
+    });
+  }
+
   if (els.sessionCreate) {
     els.sessionCreate.addEventListener('click', () => {
       void handleCreateSession();
@@ -4260,6 +5424,60 @@ function wireEvents() {
   if (els.sessionLeave) {
     els.sessionLeave.addEventListener('click', () => {
       void handleLeaveCurrentSession();
+    });
+  }
+
+  if (els.sharedTeamAdd) {
+    els.sharedTeamAdd.addEventListener('click', () => {
+      void adjustSharedTeamPool(1, 'manual', getDisplayName() || state.heroName || state.characterName)
+        .then((teamPool) => {
+          sharedTeamPool = teamPool;
+          renderSharedTeamControls();
+        })
+        .catch((error) => showToast(error?.message || 'Could not add Team.'));
+    });
+  }
+
+  if (els.sharedTeamRemove) {
+    els.sharedTeamRemove.addEventListener('click', () => {
+      void adjustSharedTeamPool(-1, 'manual', getDisplayName() || state.heroName || state.characterName)
+        .then((teamPool) => {
+          sharedTeamPool = teamPool;
+          renderSharedTeamControls();
+        })
+        .catch((error) => showToast(error?.message || 'Could not remove Team.'));
+    });
+  }
+
+  if (els.enterBattleOpen) els.enterBattleOpen.addEventListener('click', openEnterBattleDialog);
+  if (els.enterBattleCancel) els.enterBattleCancel.addEventListener('click', () => els.enterBattleDialog?.close());
+  if (els.enterBattleConfirm) {
+    els.enterBattleConfirm.addEventListener('click', (event) => {
+      event.preventDefault();
+      const delta = 1
+        + (els.battleLeaderInfluence?.checked ? 1 : 0)
+        + (els.battleSamePurpose?.checked ? 1 : 0)
+        - (els.battleMistrustLeader?.checked ? 1 : 0);
+      void adjustSharedTeamPool(delta, 'enter_battle', getDisplayName() || state.heroName || state.characterName)
+        .then((teamPool) => {
+          sharedTeamPool = teamPool;
+          renderSharedTeamControls();
+          els.enterBattleDialog?.close();
+        })
+        .catch((error) => showToast(error?.message || 'Could not set starting Team.'));
+    });
+  }
+
+  if (els.teamHelpButton) {
+    els.teamHelpButton.addEventListener('click', () => {
+      const player = realtimePlayers.find((item) => item.id === els.teamHelpTarget?.value);
+      if (!player) return;
+      void spendSharedTeamFor(player.id, player.displayName, getDisplayName() || state.heroName || state.characterName)
+        .then((teamPool) => {
+          sharedTeamPool = teamPool;
+          renderSharedTeamControls();
+        })
+        .catch((error) => showToast(error?.message || 'Could not spend Team.'));
     });
   }
 
@@ -4473,7 +5691,12 @@ function wireEvents() {
     renderPreRoll();
   });
 
-  els.forward.addEventListener('change', renderPreRoll);
+  els.forward.addEventListener('change', () => {
+    state.forwardMod = Number(els.forward.value || 0) || 0;
+    els.forward.value = String(state.forwardMod);
+    saveStateToStorage();
+    renderPreRoll();
+  });
   els.spendTeam.addEventListener('change', renderPreRoll);
   if (els.teamSpendPlus2) els.teamSpendPlus2.addEventListener('change', renderPreRoll);
   if (els.bullHeartOngoing) els.bullHeartOngoing.addEventListener('change', renderPreRoll);
@@ -4506,18 +5729,14 @@ function wireEvents() {
   });
 
   els.rollManual.addEventListener('click', () => {
-    const d1 = Number(els.manualDie1.value);
-    const d2 = Number(els.manualDie2.value);
-    if (!Number.isInteger(d1) || d1 < 1 || d1 > 6 || !Number.isInteger(d2) || d2 < 1 || d2 > 6) {
-      showToast('Enter valid die values (1–6) for both dice.');
+    const total = normalizeManualDiceTotal(els.manualDiceTotal.value);
+    if (total == null) {
+      showToast('Enter a valid 2d6 total from 2 to 12.');
       return;
     }
-    const v = d1 + d2;
     resolveRoll({
-      diceSum: v,
-      diceDetailText: `2d6(${d1}+${d2})=${v}`,
-      d1,
-      d2,
+      diceSum: total,
+      diceDetailText: `Physical 2d6 total=${total}`,
     });
   });
 }

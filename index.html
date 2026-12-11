@@ -14,6 +14,7 @@
         <div class="subtitle">Smart Character Sheet & Roll Calculator (local)</div>
       </div>
       <div class="headerTools">
+        <button class="btn secondary" id="tableBoardOpen" type="button">Table Board <span id="tableBoardLive" class="liveIndicator" hidden>Live</span></button>
         <div class="sessionPanel" id="sessionPanel" aria-live="polite">
           <div class="sessionLine">
             <span class="sessionStatus" id="sessionStatus">Live sync: local-only mode</span>
@@ -26,6 +27,7 @@
           </div>
         </div>
         <button class="btn secondary" id="themeToggle" type="button" aria-pressed="false">Light Mode</button>
+        <button class="btn secondary" id="referenceSettingsOpen" type="button">Reference Settings</button>
         <div class="appStatus" id="appStatus" aria-live="polite"></div>
       </div>
     </header>
@@ -46,26 +48,37 @@
         </div>
 
         <div class="homeCard">
-          <h2>Rules PDFs</h2>
-          <ul class="linkList">
-            <li><a href="rules/Masks-Basic-Moves.pdf" target="_blank" rel="noopener" aria-label="Masks: Basic Moves PDF, opens in a new tab">Masks: Basic Moves</a></li>
-            <li><a href="rules/Masks-GM-Sheets.pdf" target="_blank" rel="noopener" aria-label="Masks: GM Sheets PDF, opens in a new tab">Masks: GM Sheets</a></li>
-          </ul>
-          <div class="hint">These links open local files from the rules folder.</div>
-        </div>
-
-        <div class="homeCard">
-          <h2>Playbooks PDFs</h2>
-          <ul class="linkList">
-            <li><a href="playbooks/Masks-Playbooks.pdf" target="_blank" rel="noopener" aria-label="Masks: Playbooks PDF, opens in a new tab">Masks: Playbooks</a></li>
-            <li><a href="playbooks/Masks_HCHC_Playbooks.pdf" target="_blank" rel="noopener" aria-label="Halcyon City Herald Collection playbooks PDF, opens in a new tab">Halcyon City Herald Collection: Playbooks</a></li>
-            <li><a href="playbooks/MASKS_unbound_playbooks_10-17-18.pdf" target="_blank" rel="noopener" aria-label="Unbound playbooks PDF, opens in a new tab">Unbound: Playbooks</a></li>
-            <li><a href="playbooks/MASKS_AEGIS_Playbooks_Brain_042618.pdf" target="_blank" rel="noopener" aria-label="A.E.G.I.S. Brain playbook PDF, opens in a new tab">A.E.G.I.S.: The Brain</a></li>
-            <li><a href="playbooks/MASKS_AEGIS_Playbooks_Soldier_042618.pdf" target="_blank" rel="noopener" aria-label="A.E.G.I.S. Soldier playbook PDF, opens in a new tab">A.E.G.I.S.: The Soldier</a></li>
-          </ul>
-          <div class="hint">These links open local files from the playbooks folder.</div>
+          <h2>Reference PDFs</h2>
+          <a class="btn secondary" id="homeReferencePdfLink" href="#" target="_blank" rel="noopener" hidden>Open Reference PDFs</a>
+          <div class="hint" id="homeReferencePdfHint">Set a Google Drive or local reference URL in Reference Settings.</div>
         </div>
       </div>
+    </section>
+
+    <section id="viewTable" class="view" aria-label="Shared Table Board">
+      <main class="tableLayout">
+        <section class="panel">
+          <div class="panelHeader">
+            <h2>Shared Table Board</h2>
+            <div class="viewActions">
+              <button class="btn secondary" id="tableBack" type="button">Back</button>
+              <a class="btn secondary" id="tableReferencePdfLink" href="#" target="_blank" rel="noopener" hidden>Reference PDFs</a>
+            </div>
+          </div>
+          <div id="tableEmpty" class="tableEmpty">
+            <h3>Bring your table together</h3>
+            <p>Create or join a live session to share Team, character status, and activity.</p>
+            <div class="buttonRow">
+              <button class="btn primary" id="tableCreate" type="button">Create Session</button>
+              <button class="btn secondary" id="tableJoin" type="button">Join Session</button>
+            </div>
+            <p class="hint" id="tableEmptyHint"></p>
+          </div>
+          <div id="partyDashboardSection" hidden>
+            <div id="gmPartyDashboard"></div>
+          </div>
+        </section>
+      </main>
     </section>
 
     <!-- GM VIEW -->
@@ -79,30 +92,29 @@
             </div>
           </div>
 
-          <div class="section" id="partyDashboardSection" hidden>
-            <h3>Live Party Dashboard</h3>
-            <div id="gmPartyDashboard"></div>
+          <div class="tabBar" role="tablist" aria-label="GM console sections">
+            <button class="tabButton" type="button" role="tab" data-gm-tab="live" aria-selected="true">Live Table</button>
+            <button class="tabButton" type="button" role="tab" data-gm-tab="prep" aria-selected="false">Prep &amp; World</button>
           </div>
 
-          <div class="section">
-            <h3>GM Sheets</h3>
-            <ul class="linkList">
-              <li><a href="rules/Masks-GM-Sheets.pdf" target="_blank" rel="noopener" aria-label="Masks GM Sheets PDF, opens in a new tab">Open Masks: GM Sheets (PDF)</a></li>
-              <li><a href="rules/Masks-Basic-Moves.pdf" target="_blank" rel="noopener" aria-label="Masks Basic Moves PDF, opens in a new tab">Open Masks: Basic Moves (PDF)</a></li>
-            </ul>
+          <div data-gm-panel="live">
+          <div class="gmQuickBar">
+            <button class="btn secondary" id="gmOpenTable" type="button">Open Table Board</button>
+            <div id="gmPanicButton"></div>
           </div>
-
-          <div class="section">
-            <h3>Basic Moves & GM Reference</h3>
+          <details class="section gmReferenceDetails">
+            <summary>Basic Moves / GM Core Reminders</summary>
             <div id="gmReference" class="rules"></div>
-          </div>
+          </details>
 
           <div class="section">
             <h3>Advanced Villain Tracker</h3>
             <div id="gmVillains"></div>
             <div class="hint">Track multiple villains, reveal condition moves, and autosave all updates locally.</div>
           </div>
+          </div>
 
+          <div data-gm-panel="prep" hidden>
           <div class="section">
             <h3>Dynamic Arc Builder</h3>
             <div id="gmArcs"></div>
@@ -133,10 +145,6 @@
             <div class="hint">Track locations, environmental moves, and factions controlling key set pieces.</div>
           </div>
 
-          <div class="section">
-            <h3>Quick GM Tools</h3>
-            <div id="gmPanicButton"></div>
-            <div class="hint">Click the panic button when you need a random hard move suggestion instantly.</div>
           </div>
         </section>
       </main>
@@ -159,6 +167,16 @@
           </div>
         </div>
 
+        <div class="sheetIdentity playOnly">
+          <strong id="sheetHeroName">Unnamed Hero</strong>
+          <span id="sheetPlaybookName"></span>
+        </div>
+        <div class="tabBar playOnly" role="tablist" aria-label="Character sheet sections">
+          <button class="tabButton" type="button" role="tab" data-sheet-tab="play" aria-selected="true">Play</button>
+          <button class="tabButton" type="button" role="tab" data-sheet-tab="story" aria-selected="false">Story &amp; Influence</button>
+          <button class="tabButton" type="button" role="tab" data-sheet-tab="growth" aria-selected="false">Growth &amp; Notes</button>
+        </div>
+
         <div class="createPlaybookOnly setupOnly">
           <div class="section">
             <h3>Step 1: Choose Playbook</h3>
@@ -172,7 +190,7 @@
         </div>
 
         <div class="createDetailsOnly">
-          <div class="fieldGrid">
+          <div class="fieldGrid setupOnly">
             <label class="field">
               <span>Character Name</span>
               <input id="characterName" type="text" autocomplete="off" />
@@ -201,13 +219,13 @@
             </div>
           </div>
 
-          <div class="section">
+          <div class="section" data-sheet-panel="play">
             <h3>Labels</h3>
             <div class="labels" id="labels"></div>
             <div class="hint">Labels are capped from -2 to +3.</div>
           </div>
 
-          <div class="section">
+          <div class="section shiftSection" data-sheet-panel="play">
             <h3>Shift Labels</h3>
             <div class="shiftRow">
               <label class="field small">
@@ -223,17 +241,18 @@
             <div class="hint">If a shift would go past the cap, the label stays capped and you must mark a condition.</div>
           </div>
 
-          <div class="section">
+          <div class="section" data-sheet-panel="play">
             <h3>Conditions</h3>
             <div class="conditions" id="conditions"></div>
+            <div class="hint" id="commonConditionClearHint"></div>
           </div>
 
-          <div class="section">
-            <h3>Playbook Edge Cases</h3>
+          <details class="section" id="playbookTracker" data-sheet-panel="play">
+            <summary>Playbook Tracker</summary>
             <div id="playbookEdgeArea" class="edgeArea">
               <div class="muted">Select a playbook to see custom trackers.</div>
             </div>
-          </div>
+          </details>
 
           <div class="section setupOnly">
             <h3>Selected Playbook Moves</h3>
@@ -241,7 +260,7 @@
             <div class="hint">Only selected roll-type moves appear in the Action Selector.</div>
           </div>
 
-          <div class="section">
+          <div class="section" data-sheet-panel="story">
             <h3>Look & Abilities</h3>
             <label class="field">
               <span>Look</span>
@@ -254,7 +273,7 @@
             <div id="abilitiesSuggestedHint" class="hint">Suggested abilities appear here when you choose a playbook.</div>
           </div>
 
-          <div class="section">
+          <div class="section" data-sheet-panel="story">
             <h3>Backstory</h3>
             <label class="field">
               <span id="backstoryLabel1">Question 1</span>
@@ -278,7 +297,7 @@
             </label>
           </div>
 
-          <div class="section">
+          <div class="section" data-sheet-panel="story">
             <h3>Team, Relationships, Influence</h3>
             <label class="field">
               <span id="teamHistoryLabel">When our team first came together...</span>
@@ -289,30 +308,47 @@
               <textarea id="relationships" rows="3" placeholder="Relationships (one per line)..."></textarea>
               <div id="relationshipsPromptHint" class="hint promptHint"></div>
             </label>
+            <div class="field">
+              <span>Has Influence Over Me</span>
+              <div id="influenceOverMe"></div>
+            </div>
+            <div class="field">
+              <span>I Have Influence Over</span>
+              <div id="influenceIHave"></div>
+            </div>
             <label class="field">
-              <span>Influence</span>
-              <textarea id="influence" rows="3" placeholder="Who has Influence over you / notes..."></textarea>
+              <span>Influence Notes</span>
+              <textarea id="influence" rows="3" placeholder="Legacy notes or reminders..."></textarea>
               <div id="influencePromptHint" class="hint promptHint"></div>
             </label>
           </div>
 
-          <div class="section">
+          <div class="section potentialSection" data-sheet-panel="play">
             <h3>Potential</h3>
             <div id="potentialTrack" class="movesChecklist"></div>
             <div class="hint" id="potentialHint"></div>
           </div>
 
-          <div class="section">
+          <div class="section" id="momentOfTruthSection" data-sheet-panel="growth">
+            <h3>Moment of Truth</h3>
+            <div id="momentOfTruthPanel"></div>
+          </div>
+
+          <div class="section" data-sheet-panel="growth">
+            <button class="btn" id="openEndSession" type="button">End of Session</button>
+          </div>
+
+          <div class="section" data-sheet-panel="growth">
             <h3>Advancements</h3>
             <div id="advancements" class="movesChecklist"></div>
           </div>
 
-          <div class="section">
+          <div class="section" data-sheet-panel="growth">
             <h3>Notes</h3>
             <textarea id="notes" rows="4" placeholder="Notes..."></textarea>
           </div>
 
-          <div class="footerRow">
+          <div class="footerRow" data-sheet-panel="growth">
             <button class="btn" id="exportCharacter" type="button">Export Character (.json)</button>
           </div>
         </div>
@@ -360,6 +396,16 @@
             <div class="muted">Select an action to see the math.</div>
           </div>
 
+          <div class="teamBar">
+            <label class="field small">
+              <span>Team</span>
+              <input id="teamPool" type="number" min="0" step="1" />
+            </label>
+            <div id="sharedTeamControls" hidden>Team <strong id="sharedTeamPoolValue">1</strong></div>
+            <button class="btn secondary" id="actionOpenTable" type="button">Open Table Board</button>
+          </div>
+          <details class="modifierDetails">
+          <summary>Modifiers &amp; Team</summary>
           <div class="modifiers">
             <label class="field small">
               <span>Forward Mod (consumed)</span>
@@ -368,10 +414,6 @@
             <label class="field small">
               <span>Ongoing Mod</span>
               <input id="ongoingMod" type="number" step="1" />
-            </label>
-            <label class="field small">
-              <span>Team Pool</span>
-              <input id="teamPool" type="number" min="0" step="1" />
             </label>
             <label class="field small">
               <span>Spend 1 Team (+1)</span>
@@ -390,6 +432,7 @@
               <input id="otherMod" type="number" step="1" />
             </label>
           </div>
+          </details>
 
           <div class="rollArea">
             <div id="overrideArea" class="overrideArea" hidden></div>
@@ -399,12 +442,8 @@
             </div>
             <div id="manualRoll" class="rollBox" hidden>
               <label class="field">
-                <span>Die 1</span>
-                <input id="manualDie1" type="number" min="1" max="6" step="1" />
-              </label>
-              <label class="field">
-                <span>Die 2</span>
-                <input id="manualDie2" type="number" min="1" max="6" step="1" />
+                <span>2d6 Total</span>
+                <input id="manualDiceTotal" type="number" min="2" max="12" step="1" />
               </label>
               <button class="btn primary" id="rollManual" type="button">Calculate Result</button>
             </div>
@@ -438,6 +477,59 @@
         <div id="dialogToastRegion" class="dialogToastRegion" aria-live="polite" aria-atomic="true"></div>
         <div id="createDialogBody"></div>
       </div>
+    </dialog>
+
+    <dialog id="conditionMarkDialog" class="appDialog" aria-labelledby="conditionMarkTitle">
+      <div class="confirmCard">
+        <h2 id="conditionMarkTitle">Mark a Condition</h2>
+        <p id="conditionMarkMessage"></p>
+        <div id="conditionMarkOptions" class="confirmActions"></div>
+        <button class="btn secondary" id="conditionMarkCancel" type="button">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog id="referenceSettingsDialog" class="appDialog" aria-labelledby="referenceSettingsTitle">
+      <form method="dialog" class="confirmCard" id="referenceSettingsForm">
+        <h2 id="referenceSettingsTitle">Reference PDFs</h2>
+        <label class="field"><span>Google Drive folder or local reference URL</span><input id="referencePdfUrlInput" type="text" inputmode="url" /></label>
+        <div class="confirmActions">
+          <button class="btn secondary" id="referenceSettingsCancel" type="button">Cancel</button>
+          <button class="btn primary" id="referenceSettingsSave" type="submit">Save URL</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="enterBattleDialog" class="appDialog" aria-labelledby="enterBattleTitle">
+      <form method="dialog" class="confirmCard" id="enterBattleForm">
+        <h2 id="enterBattleTitle">Enter Battle</h2>
+        <p>Start with 1 Team, then apply the table circumstances.</p>
+        <label class="field small"><input id="battleLeaderInfluence" type="checkbox" /><span>Leader has Influence over every teammate (+1)</span></label>
+        <label class="field small"><input id="battleSamePurpose" type="checkbox" /><span>Everyone has the same purpose (+1)</span></label>
+        <label class="field small"><input id="battleMistrustLeader" type="checkbox" /><span>The team mistrusts its leader (-1)</span></label>
+        <div class="confirmActions">
+          <button class="btn secondary" id="enterBattleCancel" type="button">Cancel</button>
+          <button class="btn primary" id="enterBattleConfirm" type="submit">Add Team</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="gmCommandDialog" class="appDialog" aria-labelledby="gmCommandTitle">
+      <div class="confirmCard">
+        <h2 id="gmCommandTitle">GM Prompt</h2>
+        <p id="gmCommandMessage"></p>
+        <div id="gmCommandActions" class="confirmActions"></div>
+      </div>
+    </dialog>
+
+    <dialog id="endSessionDialog" class="appDialog" aria-labelledby="endSessionTitle">
+      <form method="dialog" class="confirmCard" id="endSessionForm">
+        <h2 id="endSessionTitle">End of Session</h2>
+        <div id="endSessionStep"></div>
+        <div class="confirmActions">
+          <button class="btn secondary" id="endSessionCancel" type="button">Cancel</button>
+          <button class="btn primary" id="endSessionNext" type="submit">Continue</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="confirmDialog" class="appDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">

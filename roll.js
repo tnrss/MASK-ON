@@ -16,6 +16,15 @@ export function getMoveById(actionId) {
   if (!actionId) return null;
   if (SPECIAL_MOVES[actionId]) return SPECIAL_MOVES[actionId];
 
+  if (actionId.startsWith('other::')) {
+    const [, playbookId, moveId] = actionId.split('::');
+    const selected = (state.otherPlaybookMoves || []).some((entry) => entry.playbookId === playbookId && entry.moveId === moveId);
+    if (!selected) return null;
+    const move = gameData?.playbooks?.[playbookId]?.playbook_moves?.find((item) => item.id === moveId);
+    if (move) return { ...move, id: actionId, sourceMoveId: moveId, category: 'playbook' };
+    return null;
+  }
+
   const bm = gameData?.basic_moves?.[actionId];
   if (bm) return { id: actionId, ...bm, category: 'basic' };
 
@@ -126,7 +135,11 @@ export function getActiveLabelForMove(move) {
     ? (move.label || 'none')
     : (move.label || 'none');
 
-  const overrides = BASIC_MOVE_LABEL_OVERRIDES.filter((o) => o.basicMoveId === move.id && state.selectedMoves.includes(o.modifierMoveId));
+  const selectedMoveIds = [
+    ...(Array.isArray(state.selectedMoves) ? state.selectedMoves : []),
+    ...(Array.isArray(state.otherPlaybookMoves) ? state.otherPlaybookMoves.map((entry) => entry.moveId) : []),
+  ];
+  const overrides = BASIC_MOVE_LABEL_OVERRIDES.filter((o) => o.basicMoveId === move.id && selectedMoveIds.includes(o.modifierMoveId));
 
   const bullRoles = Array.isArray(state.bull?.roles) ? state.bull.roles : [];
   const bullHeartTarget = state.playbook === 'the_bull' && Boolean(state.bull?.heartTarget);

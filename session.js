@@ -8,11 +8,13 @@ const SESSION_WORDS = [
   'SOLDIER', 'NOMAD',
 ];
 const SESSION_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const REFERENCE_EVENT_PREFIX = 'MASK-ON:reference-url:';
 
 let activeSession = null;
 let unsubscribers = [];
 let eventsPrimed = false;
 let seenEventIds = new Set();
+let lastCommands = [];
 
 function getStorage() {
   if (typeof window === 'undefined' || !window.localStorage) return null;
@@ -62,6 +64,7 @@ function resetRealtimeListeners() {
   unsubscribers = [];
   seenEventIds = new Set();
   eventsPrimed = false;
+  lastCommands = [];
 }
 
 async function attachRealtimeListeners(options) {
@@ -91,6 +94,8 @@ async function attachRealtimeListeners(options) {
         return;
       }
       const data = snapshot.data() || {};
+      activeSession.teamPool = Math.max(0, Math.floor(Number(data.teamPool ?? 1) || 0));
+      options?.onSessionUpdate?.(data);
       options?.onSessionStatus?.(data.status || 'active');
     })
   );
@@ -114,13 +119,51 @@ async function attachRealtimeListeners(options) {
 
       if (!eventsPrimed) {
         eventsPrimed = true;
-        return;
+        for (const event of newEvents) options?.onEvent?.({ ...event, isHistory: true });
+      } else {
+        for (const event of newEvents) options?.onEvent?.(event);
       }
+    })
+  );
 
-      for (const event of newEvents) {
-        if (event.fromDeviceId === deviceId) continue;
-        options?.onEvent?.(event);
+  const broadcastsRef = firestoreSdk.query(
+    firestoreSdk.collection(activeSession.runtime.db, 'sessions', code, 'events'),
+    firestoreSdk.where('type', '==', 'gm_broadcast')
+  );
+  unsubscribers.push(firestoreSdk.onSnapshot(broadcastsRef, (snapshot) => {
+    let latest = null;
+    snapshot.forEach((doc) => {
+      const data = doc.data();
+      const message = data.data?.message;
+      if (typeof message !== 'string' || !message.startsWith(REFERENCE_EVENT_PREFIX) || !data.timestamp) return;
+      const time = data.timestamp.toMillis();
+      if (!latest || time > latest.time || (time === latest.time && doc.id > latest.id)) {
+        latest = { time, id: doc.id, url: message.slice(REFERENCE_EVENT_PREFIX.length) };
       }
+    });
+    if (latest) options?.onReferenceUpdate?.(latest.url);
+  }, (error) => {
+    console.error('Shared reference listener failed', error);
+    options?.onReferenceError?.(error);
+  }));
+
+  const commandsRef = firestoreSdk.query(
+    firestoreSdk.collection(activeSession.runtime.db, 'sessions', code, 'commands'),
+    firestoreSdk.where('targetUid', '==', deviceId),
+    firestoreSdk.limit(20)
+  );
+  unsubscribers.push(
+    firestoreSdk.onSnapshot(commandsRef, (snapshot) => {
+      lastCommands = [];
+      snapshot.forEach((doc) => {
+        const command = { id: doc.id, ...doc.data() };
+        if (command.status === 'pending') lastCommands.push(command);
+      });
+      lastCommands.sort((a, b) => {
+        const time = (item) => item?.createdAt?.toMillis?.() ?? 0;
+        return time(b) - time(a);
+      });
+      options?.onCommandsUpdate?.(lastCommands);
     })
   );
 }
@@ -150,6 +193,7 @@ export function getActiveSession() {
     role: activeSession.role,
     deviceId: activeSession.deviceId,
     status: activeSession.status,
+    teamPool: activeSession.teamPool ?? 1,
   };
 }
 
@@ -161,7 +205,7 @@ export function isRealtimeEnabled() {
   return Boolean(activeSession?.runtime);
 }
 
-export async function createSession({ sessionName, deviceId, onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus }) {
+export async function createSession({ sessionName, deviceId, onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus, onSessionUpdate, onCommandsUpdate, onReferenceUpdate, onReferenceError }) {
   const runtime = await initFirebaseRuntime();
   if (!runtime) throw new Error('Live sync is not configured yet.');
   if (!deviceId) throw new Error('Identity not available.');
@@ -175,6 +219,7 @@ export async function createSession({ sessionName, deviceId, onPlayerCount, onPl
     gmDeviceId: deviceId,
     sessionName: (sessionName || '').toString().trim() || 'MASK-ON Session',
     status: 'active',
+    teamPool: 1,
     createdAt: firestoreSdk.serverTimestamp(),
   });
 
@@ -184,14 +229,15 @@ export async function createSession({ sessionName, deviceId, onPlayerCount, onPl
     deviceId,
     runtime,
     status: 'active',
+    teamPool: 1,
   };
   persistActiveSession(activeSession);
-  await attachRealtimeListeners({ onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus });
+  await attachRealtimeListeners({ onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus, onSessionUpdate, onCommandsUpdate, onReferenceUpdate, onReferenceError });
 
   return { sessionCode: chosenCode };
 }
 
-export async function joinSession({ sessionCode, deviceId, onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus }) {
+export async function joinSession({ sessionCode, deviceId, onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus, onSessionUpdate, onCommandsUpdate, onReferenceUpdate, onReferenceError }) {
   const runtime = await initFirebaseRuntime();
   if (!runtime) throw new Error('Live sync is not configured yet.');
   if (!deviceId) throw new Error('Identity not available.');
@@ -241,10 +287,11 @@ export async function joinSession({ sessionCode, deviceId, onPlayerCount, onPlay
     deviceId,
     runtime,
     status: sessionData.status,
+    teamPool: Math.max(0, Math.floor(Number(sessionData.teamPool ?? 1) || 0)),
   };
   persistActiveSession(activeSession);
 
-  await attachRealtimeListeners({ onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus });
+  await attachRealtimeListeners({ onPlayerCount, onPlayersUpdate, onEvent, onSessionStatus, onSessionUpdate, onCommandsUpdate, onReferenceUpdate, onReferenceError });
 
   return { sessionCode: code, role: activeSession.role, sessionName: sessionData.sessionName || '' };
 }
@@ -257,6 +304,110 @@ export async function endSession() {
   await firestoreSdk.updateDoc(sessionRef, {
     status: 'ended',
     endedAt: firestoreSdk.serverTimestamp(),
+  });
+}
+
+export async function adjustSharedTeamPool(delta, reason = 'manual', fromDisplayName = 'Player', bonus = 1) {
+  if (!activeSession?.runtime || !activeSession.code) throw new Error('No live session is active.');
+  const { firestoreSdk } = activeSession.runtime;
+  const sessionRef = firestoreSdk.doc(activeSession.runtime.db, 'sessions', activeSession.code);
+  const amount = Math.trunc(Number(delta) || 0);
+  if (!amount) return activeSession.teamPool ?? 1;
+
+  const result = await firestoreSdk.runTransaction(activeSession.runtime.db, async (transaction) => {
+    const snapshot = await transaction.get(sessionRef);
+    if (!snapshot.exists() || snapshot.data()?.status !== 'active') throw new Error('Session is not active.');
+    const current = Math.max(0, Math.floor(Number(snapshot.data()?.teamPool ?? 1) || 0));
+    const updated = Math.max(0, current + amount);
+    if (updated === current) return { current, updated, delta: 0 };
+    transaction.update(sessionRef, { teamPool: updated });
+    return { current, updated, delta: updated - current };
+  });
+
+  activeSession.teamPool = result.updated;
+  if (!result.delta) return result.updated;
+  if (reason === 'selfish') {
+    await writeSessionEvent({
+      type: 'team_spend',
+      fromDisplayName,
+      data: { spendType: 'self', targetUid: activeSession.deviceId, targetName: fromDisplayName, amount: Math.abs(result.delta), bonus: Number(bonus) || 1, teamPool: result.updated },
+    });
+  } else {
+    await writeSessionEvent({
+      type: 'team_change',
+      fromDisplayName,
+      data: { delta: result.delta, teamPool: result.updated, reason },
+    });
+  }
+  return result.updated;
+}
+
+export async function spendSharedTeamFor(targetUid, targetName, fromDisplayName = 'Player') {
+  if (!activeSession?.runtime || !activeSession.code) throw new Error('No live session is active.');
+  const { firestoreSdk } = activeSession.runtime;
+  const sessionRef = firestoreSdk.doc(activeSession.runtime.db, 'sessions', activeSession.code);
+
+  const next = await firestoreSdk.runTransaction(activeSession.runtime.db, async (transaction) => {
+    const snapshot = await transaction.get(sessionRef);
+    if (!snapshot.exists() || snapshot.data()?.status !== 'active') throw new Error('Session is not active.');
+    const current = Math.max(0, Math.floor(Number(snapshot.data()?.teamPool ?? 1) || 0));
+    if (current < 1) throw new Error('There is no Team left in the shared pool.');
+    transaction.update(sessionRef, { teamPool: current - 1 });
+    return current - 1;
+  });
+
+  activeSession.teamPool = next;
+  await writeSessionEvent({
+    type: 'team_spend',
+    fromDisplayName,
+    data: { spendType: 'help', targetUid, targetName: (targetName || 'teammate').toString(), amount: 1, bonus: 1, teamPool: next },
+  });
+  return next;
+}
+
+export async function sendGmCommand({ targetUid, type, payload = {} }) {
+  if (!activeSession?.runtime || activeSession.role !== 'gm') throw new Error('Only the GM can send targeted prompts.');
+  if (!targetUid) throw new Error('Choose a player for this prompt.');
+  const { firestoreSdk } = activeSession.runtime;
+  const commands = firestoreSdk.collection(activeSession.runtime.db, 'sessions', activeSession.code, 'commands');
+  const ref = firestoreSdk.doc(commands);
+  await firestoreSdk.setDoc(ref, {
+    targetUid,
+    type,
+    payload,
+    createdBy: activeSession.deviceId,
+    status: 'pending',
+    createdAt: firestoreSdk.serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function resolveGmCommand(commandId, status) {
+  if (!activeSession?.runtime || !activeSession.code) throw new Error('No live session is active.');
+  if (!['resolved', 'dismissed'].includes(status)) throw new Error('Invalid prompt status.');
+  const { firestoreSdk } = activeSession.runtime;
+  const ref = firestoreSdk.doc(activeSession.runtime.db, 'sessions', activeSession.code, 'commands', commandId);
+  await firestoreSdk.updateDoc(ref, { status, resolvedAt: firestoreSdk.serverTimestamp() });
+}
+
+async function writeSessionEvent({ type, data, fromDisplayName = 'Player' }) {
+  if (!activeSession?.runtime || !activeSession.code) return;
+  const { firestoreSdk } = activeSession.runtime;
+  const events = firestoreSdk.collection(activeSession.runtime.db, 'sessions', activeSession.code, 'events');
+  await firestoreSdk.addDoc(events, {
+    type,
+    fromDeviceId: activeSession.deviceId,
+    fromDisplayName: (fromDisplayName || 'Player').toString(),
+    data,
+    timestamp: firestoreSdk.serverTimestamp(),
+  });
+}
+
+export async function broadcastCharacterUpdate(message, fromDisplayName = 'Player') {
+  await writeSessionEvent({
+    type: 'character_update',
+    fromDisplayName,
+    data: { message: (message || '').toString() },
   });
 }
 
@@ -306,9 +457,7 @@ export async function syncPlayerState(playerState) {
 export async function broadcastRollEvent(rollEvent) {
   if (!activeSession || !activeSession.runtime) return;
   const { firestoreSdk } = activeSession.runtime;
-  const eventsCollection = firestoreSdk.collection(activeSession.runtime.db, 'sessions', activeSession.code, 'events');
-
-  await firestoreSdk.addDoc(eventsCollection, {
+  await firestoreSdk.addDoc(firestoreSdk.collection(activeSession.runtime.db, 'sessions', activeSession.code, 'events'), {
     type: 'roll',
     fromDeviceId: activeSession.deviceId,
     fromDisplayName: (rollEvent.fromDisplayName || 'Player').toString(),

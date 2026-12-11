@@ -4,27 +4,32 @@
       "angry": {
         "name": "Angry",
         "penalty_moves": ["comfort_or_support", "pierce_the_mask"],
-        "penalty_value": -2
+        "penalty_value": -2,
+        "clear_trigger": "Hurt someone or break something important."
       },
       "afraid": {
         "name": "Afraid",
         "penalty_moves": ["directly_engage_a_threat"],
-        "penalty_value": -2
+        "penalty_value": -2,
+        "clear_trigger": "Run from something difficult."
       },
       "guilty": {
         "name": "Guilty",
         "penalty_moves": ["provoke_someone", "assess_the_situation"],
-        "penalty_value": -2
+        "penalty_value": -2,
+        "clear_trigger": "Make a sacrifice to absolve your guilt."
       },
       "hopeless": {
         "name": "Hopeless",
         "penalty_moves": ["unleash_your_powers"],
-        "penalty_value": -2
+        "penalty_value": -2,
+        "clear_trigger": "Fling yourself into easy relief."
       },
       "insecure": {
         "name": "Insecure",
         "penalty_moves": ["defend_someone", "reject_influence"],
-        "penalty_value": -2
+        "penalty_value": -2,
+        "clear_trigger": "Take foolhardy action without talking to your team."
       }
     }
   },

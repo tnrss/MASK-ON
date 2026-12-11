@@ -12,9 +12,11 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 
 const PROJECT_ID = 'demo-mask-on-rules';
@@ -49,6 +51,7 @@ test('Firestore session rules enforce participant and GM boundaries', async () =
     gmDeviceId: GM_UID,
     sessionName: 'Rules test session',
     status: 'active',
+    teamPool: 1,
     createdAt: serverTimestamp(),
   }));
 
@@ -65,6 +68,10 @@ test('Firestore session rules enforce participant and GM boundaries', async () =
   await assertSucceeds(setDoc(doc(gmDb, 'sessions', SESSION_CODE, 'players', GM_UID), playerRecord('GM')));
   await assertSucceeds(setDoc(doc(playerDb, 'sessions', SESSION_CODE, 'players', PLAYER_UID), playerRecord('Player')));
   await assertFails(setDoc(doc(playerDb, 'sessions', SESSION_CODE, 'players', 'another-user'), playerRecord('Impersonator')));
+  await assertSucceeds(updateDoc(doc(playerDb, 'sessions', SESSION_CODE), { teamPool: 3 }));
+  assert.equal((await assertSucceeds(getDoc(sessionRef))).data().teamPool, 3);
+  await assertFails(updateDoc(doc(playerDb, 'sessions', SESSION_CODE), { status: 'ended' }));
+  await assertFails(updateDoc(doc(playerDb, 'sessions', SESSION_CODE), { gmDeviceId: PLAYER_UID }));
 
   assert.ok((await assertSucceeds(getDoc(doc(gmDb, 'sessions', SESSION_CODE)))).exists());
   assert.ok((await assertSucceeds(getDoc(doc(playerDb, 'sessions', SESSION_CODE)))).exists());
@@ -88,6 +95,27 @@ test('Firestore session rules enforce participant and GM boundaries', async () =
     timestamp: serverTimestamp(),
   };
   await assertSucceeds(addDoc(collection(gmDb, ...eventsPath), gmBroadcast));
+  await assertSucceeds(addDoc(collection(playerDb, ...eventsPath), {
+    type: 'team_spend',
+    fromDeviceId: PLAYER_UID,
+    fromDisplayName: 'Player',
+    data: { spendType: 'help', targetUid: GM_UID, targetName: 'GM', amount: 1, bonus: 1, teamPool: 2 },
+    timestamp: serverTimestamp(),
+  }));
+  await assertSucceeds(addDoc(collection(playerDb, ...eventsPath), {
+    type: 'team_spend',
+    fromDeviceId: PLAYER_UID,
+    fromDisplayName: 'Player',
+    data: { spendType: 'self', targetUid: PLAYER_UID, targetName: 'Player', amount: 2, bonus: 2, teamPool: 1 },
+    timestamp: serverTimestamp(),
+  }));
+  await assertSucceeds(addDoc(collection(playerDb, ...eventsPath), {
+    type: 'character_update',
+    fromDeviceId: PLAYER_UID,
+    fromDisplayName: 'Player',
+    data: { message: 'completed end of session' },
+    timestamp: serverTimestamp(),
+  }));
 
   const gmPlayers = await assertSucceeds(getDocs(collection(gmDb, 'sessions', SESSION_CODE, 'players')));
   const playerPlayers = await assertSucceeds(getDocs(collection(playerDb, 'sessions', SESSION_CODE, 'players')));
@@ -96,8 +124,8 @@ test('Firestore session rules enforce participant and GM boundaries', async () =
 
   const gmEvents = await assertSucceeds(getDocs(collection(gmDb, ...eventsPath)));
   const playerEvents = await assertSucceeds(getDocs(collection(playerDb, ...eventsPath)));
-  assert.equal(gmEvents.size, 3);
-  assert.equal(playerEvents.size, 3);
+  assert.equal(gmEvents.size, 6);
+  assert.equal(playerEvents.size, 6);
 
   await assertFails(getDoc(doc(outsiderDb, 'sessions', SESSION_CODE)));
   await assertFails(getDocs(collection(outsiderDb, 'sessions', SESSION_CODE, 'players')));
@@ -107,14 +135,72 @@ test('Firestore session rules enforce participant and GM boundaries', async () =
     ...gmBroadcast,
     fromDeviceId: PLAYER_UID,
   }));
+  await assertFails(addDoc(collection(playerDb, 'sessions', SESSION_CODE, 'commands'), {
+    targetUid: GM_UID,
+    type: 'inflict_condition',
+    payload: { condition: 'afraid' },
+    createdBy: PLAYER_UID,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  }));
   await assertFails(updateDoc(doc(playerDb, 'sessions', SESSION_CODE), {
     status: 'ended',
     endedAt: serverTimestamp(),
   }));
 
+  const commandRef = doc(gmDb, 'sessions', SESSION_CODE, 'commands', 'condition-command');
+  await assertSucceeds(setDoc(commandRef, {
+    targetUid: PLAYER_UID,
+    type: 'inflict_condition',
+    payload: { condition: 'afraid', reason: 'Smoke rules test' },
+    createdBy: GM_UID,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(gmDb, 'sessions', SESSION_CODE, 'commands', 'shift-command'), {
+    targetUid: PLAYER_UID,
+    type: 'shift_labels',
+    payload: { upLabel: 'danger', downLabel: 'freak', reason: 'Story consequence' },
+    createdBy: GM_UID,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(gmDb, 'sessions', SESSION_CODE, 'commands', 'roll-command'), {
+    targetUid: PLAYER_UID,
+    type: 'prompt_roll',
+    payload: { moveId: 'take_a_powerful_blow', npcName: 'Doctor Infinity' },
+    createdBy: GM_UID,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  }));
+  assert.ok((await assertSucceeds(getDoc(doc(playerDb, 'sessions', SESSION_CODE, 'commands', 'condition-command')))).exists());
+  await assertFails(getDoc(doc(outsiderDb, 'sessions', SESSION_CODE, 'commands', 'condition-command')));
+  const playerCommands = await assertSucceeds(getDocs(query(
+    collection(playerDb, 'sessions', SESSION_CODE, 'commands'),
+    where('targetUid', '==', PLAYER_UID),
+  )));
+  assert.equal(playerCommands.size, 3);
+  await assertSucceeds(updateDoc(doc(playerDb, 'sessions', SESSION_CODE, 'commands', 'condition-command'), {
+    status: 'resolved',
+    resolvedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(outsiderDb, 'sessions', SESSION_CODE, 'commands', 'condition-command'), {
+    status: 'dismissed',
+  }));
+
   await assertSucceeds(updateDoc(sessionRef, {
     status: 'ended',
     endedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(playerDb, 'sessions', SESSION_CODE), { teamPool: 9 }));
+  await assertFails(addDoc(collection(gmDb, ...eventsPath), rollEvent(GM_UID, 'GM')));
+  await assertFails(setDoc(doc(gmDb, 'sessions', SESSION_CODE, 'commands', 'late-command'), {
+    targetUid: PLAYER_UID,
+    type: 'inflict_condition',
+    payload: { condition: 'afraid' },
+    createdBy: GM_UID,
+    status: 'pending',
+    createdAt: serverTimestamp(),
   }));
   await assertFails(setDoc(doc(newcomerDb, 'sessions', SESSION_CODE, 'players', 'new-player'), playerRecord('Late joiner')));
 });

@@ -3,7 +3,24 @@ export const STORAGE_KEY = 'masks_character';
 export const UI_LEFT_WIDTH_KEY = 'masks_ui_left_width';
 export const UI_RULES_OPEN_KEY = 'masks_ui_rules_open';
 export const UI_THEME_KEY = 'masks_ui_theme';
+export const REFERENCE_PDF_URL_KEY = 'masks_reference_pdf_url';
 export const STATE_SCHEMA_VERSION = 1;
+
+export const COMMON_CONDITION_CLEARING = 'Any Condition can also be cleared when someone comforts or supports you.';
+
+export const CONDITION_CLEARING_TRIGGERS = {
+  afraid: 'Run from something difficult.',
+  angry: 'Hurt someone or break something important.',
+  guilty: 'Make a sacrifice to absolve your guilt.',
+  hopeless: 'Fling yourself into easy relief.',
+  insecure: 'Take foolhardy action without talking to your team.',
+};
+
+export const END_OF_SESSION_QUESTIONS = [
+  'Did you grow closer to the team?',
+  'Did you grow into your own image of yourself?',
+  'Did you grow away from the team?',
+];
 
 export const LABEL_MIN = -2;
 export const LABEL_MAX = 3;
@@ -366,9 +383,9 @@ export const SPECIAL_MOVES = {
     label: 'none',
     description: 'Roll 2d6 with no Label modifier. If Insecure is marked, take -2.',
     results: {
-      '10+': 'On a 10+, reject their Influence, shift your Labels as you choose, and take +1 forward.',
-      '7-9': 'On a 7-9, choose: reject their Influence and shift your Labels as you choose; or accept their Influence, shift your Labels as they direct, and mark potential.',
-      '6-': 'On a miss, give in to their words and shift your Labels as they direct.',
+      '10+': 'On a 10+, choose two: clear a Condition, take +1 forward against them, or cancel their Influence over you.',
+      '7-9': 'On a 7-9, choose one: clear a Condition, take +1 forward against them, or cancel their Influence over you.',
+      '6-': 'On a miss, their words hit hard. Mark a Condition and shift your Labels as the GM directs.',
     },
   },
 };
