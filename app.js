@@ -198,6 +198,9 @@ const NEWBORN_CREATOR_SUPPORT = [
 const els = {
   appStatus: document.getElementById('appStatus'),
   themeToggle: document.getElementById('themeToggle'),
+  installAppBtn: document.getElementById('installAppBtn'),
+  installHelpDialog: document.getElementById('installHelpDialog'),
+  installHelpClose: document.getElementById('installHelpClose'),
   characterName: document.getElementById('characterName'),
   heroName: document.getElementById('heroName'),
   realName: document.getElementById('realName'),
@@ -6127,6 +6130,60 @@ function wireEvents() {
   }
 }
 
+function setupPwaInstall() {
+  const isFileProtocol = window.location.protocol === 'file:';
+  const isStandalone = window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true;
+
+  if (!isFileProtocol && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('Service worker registration skipped:', err?.message || err);
+      });
+    });
+  }
+
+  let deferredPrompt = null;
+  const updateInstallVisibility = () => {
+    if (!els.installAppBtn) return;
+    els.installAppBtn.hidden = isFileProtocol || isStandalone;
+  };
+  updateInstallVisibility();
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    if (els.installAppBtn && !isStandalone) {
+      els.installAppBtn.hidden = false;
+      els.installAppBtn.title = 'Install MASK-ON as an offline desktop/tablet app';
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    if (els.installAppBtn) els.installAppBtn.hidden = true;
+    showToast('MASK-ON installed! Launch it anytime from your Dock, Desktop, or Home Screen — even offline.');
+  });
+
+  if (els.installAppBtn) {
+    els.installAppBtn.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        if (choice?.outcome === 'accepted') {
+          els.installAppBtn.hidden = true;
+        }
+        return;
+      }
+      els.installHelpDialog?.showModal();
+    });
+  }
+
+  if (els.installHelpClose) {
+    els.installHelpClose.addEventListener('click', () => els.installHelpDialog?.close());
+  }
+}
+
 async function init() {
   // Default to home to avoid a flash of the full dashboard.
   setView('home', { updateHash: false, render: false });
@@ -6135,6 +6192,7 @@ async function init() {
   loadStateFromStorage();
   loadUiPrefs();
   wireLayoutEvents();
+  setupPwaInstall();
 
   try {
     if (window.__MASK_ON_EMBEDDED_GAME_DATA__) {

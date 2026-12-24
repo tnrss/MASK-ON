@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MASK-ON">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2e6f9e" />
+      <stop offset="100%" stop-color="#194261" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffcf40" />
+      <stop offset="100%" stop-color="#d49300" />
+    </linearGradient>
+  </defs>
+
+  <!-- Steel-blue comic background -->
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+
+  <!-- Subtle diagonal playbook stripe -->
+  <polygon points="0,390 512,260 512,350 0,480" fill="#ffffff" fill-opacity="0.08" />
+  <polygon points="0,420 512,290 512,315 0,445" fill="#ffcf40" fill-opacity="0.18" />
+
+  <!-- Crisp inner comic border -->
+  <rect x="26" y="26" width="460" height="460" rx="86" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="8" />
+
+  <!-- Golden-yellow superhero domino mask with bold ink shadow -->
+  <g transform="translate(0, 6)">
+    <path d="M 68 202 C 122 162, 198 168, 256 206 C 314 168, 390 162, 444 202 L 420 296 C 384 328, 316 326, 256 278 C 196 326, 128 328, 92 296 Z"
+          fill="#0f2538" opacity="0.45" transform="translate(8, 14)" />
+    <path d="M 68 202 C 122 162, 198 168, 256 206 C 314 168, 390 162, 444 202 L 420 296 C 384 328, 316 326, 256 278 C 196 326, 128 328, 92 296 Z"
+          fill="url(#gold)" stroke="#14293d" stroke-width="14" stroke-linejoin="round" />
+
+    <!-- Heroic angled white eye cutouts -->
+    <polygon points="122,222 216,242 204,274 134,264" fill="#ffffff" stroke="#14293d" stroke-width="8" stroke-linejoin="round" />
+    <polygon points="390,222 296,242 308,274 378,264" fill="#ffffff" stroke="#14293d" stroke-width="8" stroke-linejoin="round" />
+  </g>
+
+  <!-- Subtle bottom comic slash bar -->
+  <rect x="136" y="384" width="240" height="18" rx="9" fill="#ffffff" fill-opacity="0.92" />
+  <rect x="176" y="416" width="160" height="12" rx="6" fill="#ffcf40" />
+</svg>

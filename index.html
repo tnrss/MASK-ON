@@ -3,8 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#255b82" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MASK-ON" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>MASK-ON</title>
-    <link rel="stylesheet" href="styles.css?v=masks-playbook-theme-1" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="styles.css" />
   </head>
   <body data-theme="light">
     <div id="fileProtocolBanner" class="fileProtocolBanner" hidden>
@@ -22,6 +29,7 @@
         <div class="subtitle">Local Playbook &amp; Live Modifier Sheet</div>
       </div>
       <div class="headerTools">
+        <button class="btn primary compactBtn" id="installAppBtn" type="button" hidden>Install App</button>
         <button class="btn secondary" id="themeToggle" type="button" aria-pressed="true">Dark Mode</button>
         <button class="btn secondary" id="referenceSettingsOpen" type="button">Reference Settings</button>
         <div class="appStatus" id="appStatus" aria-live="polite"></div>
@@ -551,10 +559,25 @@
       </div>
     </dialog>
 
+    <dialog id="installHelpDialog" class="appDialog" aria-labelledby="installHelpTitle">
+      <div class="confirmCard">
+        <h2 id="installHelpTitle">Install MASK-ON as an Offline App</h2>
+        <p>Installing puts a MASK-ON icon right on your Dock, Desktop, or Home Screen and caches everything locally so you can play completely offline — with zero malware popups.</p>
+        <ul class="linkList">
+          <li><strong>Safari on Mac:</strong> Menu bar → <strong>File → Add to Dock…</strong></li>
+          <li><strong>Chrome / Edge (Mac or Windows):</strong> Click the <strong>Install</strong> icon on the right side of the address bar (or menu → <em>Save and Share → Install MASK-ON</em>).</li>
+          <li><strong>iPhone &amp; iPad (Safari):</strong> Tap the <strong>Share</strong> button → <strong>Add to Home Screen</strong>.</li>
+        </ul>
+        <div class="confirmActions">
+          <button class="btn primary" id="installHelpClose" type="button">Got it</button>
+        </div>
+      </div>
+    </dialog>
+
     <div id="toastRegion" class="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
     <script src="vendor/pdf/pdf-lib.min.js"></script>
     <script src="vendor/pdf/fontkit.umd.min.js"></script>
-    <script type="module" src="app.js?v=playbook-overhaul-2"></script>
+    <script type="module" src="app.js"></script>
   </body>
 </html>

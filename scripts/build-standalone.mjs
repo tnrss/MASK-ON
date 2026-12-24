@@ -175,6 +175,7 @@ ${wrapped}
 function buildStandaloneHtml() {
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+  const iconSvg = fs.readFileSync(path.join(ROOT, 'icons/icon.svg'), 'utf8');
   const gameDataJson = fs.readFileSync(path.join(ROOT, 'masks_game_data.json'), 'utf8');
   const pdfLibJs = fs.readFileSync(path.join(ROOT, 'vendor/pdf/pdf-lib.min.js'), 'utf8');
   const fontkitJs = fs.readFileSync(path.join(ROOT, 'vendor/pdf/fontkit.umd.min.js'), 'utf8');
@@ -183,6 +184,12 @@ function buildStandaloneHtml() {
   const { bundleJs, moduleCount } = buildBundle();
 
   let out = htmlSrc;
+
+  // Strip external PWA manifest & touch icon links in single-file bundle, inline SVG favicon
+  out = out.replace(/\s*<link\s+rel="manifest"[^>]*\/>/g, '');
+  out = out.replace(/\s*<link\s+rel="apple-touch-icon"[^>]*\/>/g, '');
+  const dataFavicon = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${Buffer.from(iconSvg, 'utf8').toString('base64')}" />`;
+  out = out.replace(/<link\s+rel="icon"[^>]*\/>/, () => dataFavicon);
 
   // Replace external stylesheet with inline <style> (callback avoids $& / $' expansion)
   const inlineStyle = `<style>\n${cssSrc.replace(/<\/style>/gi, '<\\/style>')}\n</style>`;
