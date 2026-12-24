@@ -1,10 +1,8 @@
 import {
   STORAGE_KEY,
-  UI_LEFT_WIDTH_KEY,
   UI_RULES_OPEN_KEY,
   UI_THEME_KEY,
   REFERENCE_PDF_URL_KEY,
-  STATE_SCHEMA_VERSION,
   LABEL_MIN,
   LABEL_MAX,
   LABEL_ORDER,
@@ -16,6 +14,8 @@ import {
   GM_HARD_MOVE_EXAMPLES,
   PLAYBOOK_ADVANCEMENT_EXTRAS,
   SPECIAL_MOVES,
+  NOVA_BURN_MOVE,
+  INNOCENT_PATH_MOVES,
   BASIC_MOVE_LABEL_OVERRIDES,
   BEACON_DRIVES,
   BEACON_DRIVE_IDS,
@@ -27,7 +27,7 @@ import {
   PLAYBOOK_ABILITY_SUGGESTIONS,
   PLAYBOOK_BACKSTORY_QUESTIONS,
   PLAYBOOK_NARRATIVE_PROMPTS,
-  D6_FACE_WORD,
+  PLAYBOOK_TEAM_MOVES,
   COMMON_CONDITION_CLEARING,
   CONDITION_CLEARING_TRIGGERS,
   END_OF_SESSION_QUESTIONS,
@@ -38,61 +38,59 @@ import {
   DEFAULT_STATE,
   setState,
   sanitizeExternalState,
+  assertSupportedCharacterVersion,
   stateForExport,
   ensurePlaybookDataDefaults,
+  adultMoveSlots,
   hasAdultMoveAccess,
   extraPlaybookMoveSlots,
   extraOtherPlaybookMoveSlots,
 } from './state.js';
 import {
   clampLabel, isPlainObject, getMarkedConditionCount, safeFilename,
-  planLabelShift, normalizeManualDiceTotal, markPotentialTrack, applyRejectInfluenceOutcome,
+  planLabelShift, markPotentialTrack,
 } from './mechanics.js';
 import {
   getMoveNameById,
+  getLabelOverrideInfo,
   getRollContext as buildRollContext,
-  roll2d6,
-  tierForTotal,
-  badgeForTier,
 } from './roll.js';
 import { renderRulesReferencePanel, renderGmReferencePanel } from './ui/rules-reference.js';
+import { renderPlaybookSpotlight } from './ui/playbook-spotlight.js';
+import {
+  renderPlaybookGallery,
+  renderAbilitySuggestionChips,
+  renderCreationLabelBonus,
+  renderCreationChecklist,
+} from './ui/character-builder.js';
 import { initUiContext } from './ui/context.js';
 import { renderGmTools } from './ui/gm-tools.js';
-import { renderPartyDashboard } from './ui/party-dashboard.js';
-import { isFirebaseConfigured } from './firebase-config.js';
-import { initIdentity, getDeviceId, getDisplayName, setDisplayName, getIdentityMode } from './identity.js';
-import {
-  createSession,
-  joinSession,
-  leaveSession,
-  endSession,
-  syncPlayerState,
-  broadcastRollEvent,
-  broadcastGmBroadcast,
-  getActiveSession,
-  inSession,
-  getStoredSessionHint,
-  adjustSharedTeamPool,
-  spendSharedTeamFor,
-  sendGmCommand,
-  resolveGmCommand,
-  REFERENCE_EVENT_PREFIX,
-} from './session.js';
+import { validateLocalPdf } from './local-reference.js';
+import { createCharacterLibrary, LIBRARY_KEY } from './character-library.js';
+import { createCharacterPdf } from './character-pdf.js';
+import { getSheetMoves } from './sheet-moves.js';
+import { PLAYBOOK_SHEETS, JOINED_PARTNER_PLAYBOOKS, joinedPartnerMoves } from './playbook-sheet.js';
 
 const TOAST_DEFAULT_MS = 3000;
 
 let toastTimerSeq = 0;
 let confirmResolver = null;
-let realtimePlayerCount = 0;
-let realtimePlayers = [];
-let realtimeEvents = [];
-let sharedTeamPool = 1;
-let pendingGmCommands = [];
 let conditionMarkResolver = null;
 let endSessionStep = 0;
 let endSessionDraft = {};
-let sharedReferenceUrl = null;
-let previousView = 'home';
+let localPlaybookPdfUrl = null;
+let localPlaybookPdfSelection = 0;
+let characterLibrary = null;
+let pdfPreviewUrl = null;
+let pdfPreviewPending = false;
+let saveRevision = 0;
+let autosaveTimerId = null;
+let pendingShift = { up: null, down: null };
+let activeMoveCategory = 'all';
+let activeInfluenceTargetId = '';
+const BUILDER_STEPS = ['playbook', 'identity', 'labels', 'moves', 'story'];
+let builderGallerySource = 'All';
+let builderGalleryQuery = '';
 
 const STAR_AUDIENCE_LOVES = [
   { key: 'just_like_them', label: "You're just like them" },
@@ -200,12 +198,6 @@ const NEWBORN_CREATOR_SUPPORT = [
 const els = {
   appStatus: document.getElementById('appStatus'),
   themeToggle: document.getElementById('themeToggle'),
-  sessionPanel: document.getElementById('sessionPanel'),
-  sessionStatus: document.getElementById('sessionStatus'),
-  sessionIdentity: document.getElementById('sessionIdentity'),
-  sessionCreate: document.getElementById('sessionCreate'),
-  sessionJoin: document.getElementById('sessionJoin'),
-  sessionLeave: document.getElementById('sessionLeave'),
   characterName: document.getElementById('characterName'),
   heroName: document.getElementById('heroName'),
   realName: document.getElementById('realName'),
@@ -231,19 +223,30 @@ const els = {
   influenceIHave: document.getElementById('influenceIHave'),
   influencePromptHint: document.getElementById('influencePromptHint'),
   playbook: document.getElementById('playbook'),
+  playbookSpotlight: document.getElementById('playbookSpotlight'),
   labels: document.getElementById('labels'),
+  shiftModeStatus: document.getElementById('shiftModeStatus'),
   shiftUp: document.getElementById('shiftUp'),
   shiftDown: document.getElementById('shiftDown'),
   applyShift: document.getElementById('applyShift'),
   conditions: document.getElementById('conditions'),
+  conditionCountBadge: document.getElementById('conditionCountBadge'),
   commonConditionClearHint: document.getElementById('commonConditionClearHint'),
+  moveCategoryBar: document.getElementById('moveCategoryBar'),
+  moveCatAdultBtn: document.getElementById('moveCatAdultBtn'),
+  rulesSearch: document.getElementById('rulesSearch'),
   playbookEdgeArea: document.getElementById('playbookEdgeArea'),
   playbookMoves: document.getElementById('playbookMoves'),
   potentialTrack: document.getElementById('potentialTrack'),
   potentialHint: document.getElementById('potentialHint'),
+  markPotentialMissBtn: document.getElementById('markPotentialMissBtn'),
+  playMomentBanner: document.getElementById('playMomentBanner'),
+  playTeamMoves: document.getElementById('playTeamMoves'),
   advancements: document.getElementById('advancements'),
   notes: document.getElementById('notes'),
   exportCharacter: document.getElementById('exportCharacter'),
+  exportLibrary: document.getElementById('exportLibrary'),
+  importLibrary: document.getElementById('importLibrary'),
 
   // Views
   viewHome: document.getElementById('viewHome'),
@@ -259,10 +262,16 @@ const els = {
   // Create/Play navigation
   navHome: document.getElementById('navHome'),
   gmNavHome: document.getElementById('gmNavHome'),
+  createBack: document.getElementById('createBack'),
   changePlaybook: document.getElementById('changePlaybook'),
   createNext: document.getElementById('createNext'),
   editCharacter: document.getElementById('editCharacter'),
   startPlaying: document.getElementById('startPlaying'),
+  builderStepper: document.getElementById('builderStepper'),
+  playbookGallery: document.getElementById('playbookGallery'),
+  abilitySuggestionChips: document.getElementById('abilitySuggestionChips'),
+  creationLabelBonus: document.getElementById('creationLabelBonus'),
+  creationChecklist: document.getElementById('creationChecklist'),
 
   // Read-only display (Create details + Play view)
   playbookCreateDisplay: document.getElementById('playbookCreateDisplay'),
@@ -271,29 +280,19 @@ const els = {
   playbookPdfCreateLink: document.getElementById('playbookPdfCreateLink'),
   playbookPdfPlayLink: document.getElementById('playbookPdfPlayLink'),
 
-  actionSelector: document.getElementById('actionSelector'),
-  overrideArea: document.getElementById('overrideArea'),
-  preRoll: document.getElementById('preRoll'),
-  virtualRoll: document.getElementById('virtualRoll'),
-  manualRoll: document.getElementById('manualRoll'),
-  rollVirtual: document.getElementById('rollVirtual'),
-  manualDiceTotal: document.getElementById('manualDiceTotal'),
-  rollManual: document.getElementById('rollManual'),
-  resolution: document.getElementById('resolution'),
-
+  actionsMovesSection: document.getElementById('actionsMovesSection'),
   forward: document.getElementById('forward'),
+  forwardPlusOneBtn: document.getElementById('forwardPlusOneBtn'),
+  clearForwardBtn: document.getElementById('clearForwardBtn'),
   ongoingMod: document.getElementById('ongoingMod'),
   teamPool: document.getElementById('teamPool'),
-  sharedTeamControls: document.getElementById('sharedTeamControls'),
-  sharedTeamPoolValue: document.getElementById('sharedTeamPoolValue'),
-  sharedTeamAdd: document.getElementById('sharedTeamAdd'),
-  sharedTeamRemove: document.getElementById('sharedTeamRemove'),
+  teamPoolDec: document.getElementById('teamPoolDec'),
+  teamPoolInc: document.getElementById('teamPoolInc'),
   enterBattleOpen: document.getElementById('enterBattleOpen'),
-  teamHelpTarget: document.getElementById('teamHelpTarget'),
-  teamHelpButton: document.getElementById('teamHelpButton'),
-  spendTeam: document.getElementById('spendTeam'),
-  teamSpendPlus2Row: document.getElementById('teamSpendPlus2Row'),
-  teamSpendPlus2: document.getElementById('teamSpendPlus2'),
+  resetTeamPool: document.getElementById('resetTeamPool'),
+  hasInfluenceOverTarget: document.getElementById('hasInfluenceOverTarget'),
+  influenceBonusRow: document.getElementById('influenceBonusRow'),
+  influencePeekStrip: document.getElementById('influencePeekStrip'),
   bullHeartOngoingRow: document.getElementById('bullHeartOngoingRow'),
   bullHeartOngoing: document.getElementById('bullHeartOngoing'),
   otherMod: document.getElementById('otherMod'),
@@ -301,9 +300,7 @@ const els = {
   layout: document.getElementById('layout'),
   panelCharacterHost: document.getElementById('panelCharacterHost'),
   panelCharacter: document.getElementById('panelCharacter'),
-  panelAction: document.getElementById('panelAction'),
   panelRules: document.getElementById('panelRules'),
-  splitterLC: document.getElementById('splitterLC'),
   toggleRules: document.getElementById('toggleRules'),
   openRules: document.getElementById('openRules'),
 
@@ -316,12 +313,8 @@ const els = {
   gmNpcs: document.getElementById('gmNpcs'),
   gmLocations: document.getElementById('gmLocations'),
   gmPanicButton: document.getElementById('gmPanicButton'),
-  gmPartyDashboard: document.getElementById('gmPartyDashboard'),
-  partyDashboardSection: document.getElementById('partyDashboardSection'),
   homeReferencePdfLink: document.getElementById('homeReferencePdfLink'),
   homeReferencePdfHint: document.getElementById('homeReferencePdfHint'),
-  gmReferencePdfLink: document.getElementById('gmReferencePdfLink'),
-  gmReferencePdfHint: document.getElementById('gmReferencePdfHint'),
   referenceSettingsOpen: document.getElementById('referenceSettingsOpen'),
   referenceSettingsDialog: document.getElementById('referenceSettingsDialog'),
   referencePdfUrlInput: document.getElementById('referencePdfUrlInput'),
@@ -335,11 +328,10 @@ const els = {
   battleLeaderInfluence: document.getElementById('battleLeaderInfluence'),
   battleSamePurpose: document.getElementById('battleSamePurpose'),
   battleMistrustLeader: document.getElementById('battleMistrustLeader'),
+  battleIllPrepared: document.getElementById('battleIllPrepared'),
+  battleLeaderMarksCondition: document.getElementById('battleLeaderMarksCondition'),
   enterBattleCancel: document.getElementById('enterBattleCancel'),
   enterBattleConfirm: document.getElementById('enterBattleConfirm'),
-  gmCommandDialog: document.getElementById('gmCommandDialog'),
-  gmCommandMessage: document.getElementById('gmCommandMessage'),
-  gmCommandActions: document.getElementById('gmCommandActions'),
   momentOfTruthPanel: document.getElementById('momentOfTruthPanel'),
   openEndSession: document.getElementById('openEndSession'),
   endSessionDialog: document.getElementById('endSessionDialog'),
@@ -457,427 +449,26 @@ function applyTheme(theme, { save = true } = {}) {
   if (save) localStorage.setItem(UI_THEME_KEY, nextTheme);
 }
 
-function setSessionStatus(text) {
-  if (!els.sessionStatus) return;
-  els.sessionStatus.textContent = String(text || 'Live sync: local-only mode');
-}
-
-function ensureDisplayName() {
-  let current = (getDisplayName() || '').trim();
-  if (current) return current;
-
-  const fallback = state.heroName || state.characterName || '';
-  const entered = window.prompt('Choose a display name for this device:', fallback) || '';
-  current = entered.trim();
-  if (!current) return '';
-
-  setDisplayName(current);
-  return current;
-}
-
-function buildRealtimePlayerSnapshot() {
-  const displayName = (state.heroName || getDisplayName() || state.characterName || 'Player').trim();
-  const playbookName = gameData?.playbooks?.[state.playbook]?.name || state.playbook || '';
-
-  const labels = {
-    danger: Number(state.labels?.danger || 0) || 0,
-    freak: Number(state.labels?.freak || 0) || 0,
-    savior: Number(state.labels?.savior || 0) || 0,
-    superior: Number(state.labels?.superior || 0) || 0,
-    mundane: Number(state.labels?.mundane || 0) || 0,
-  };
-  if (state.playbook === 'the_soldier') labels.soldier = Number(state.labels?.soldier || 0) || 0;
-
-  return {
-    displayName,
-    playbookName,
-    labels,
-    conditions: {
-      afraid: Boolean(state.conditions?.afraid),
-      angry: Boolean(state.conditions?.angry),
-      guilty: Boolean(state.conditions?.guilty),
-      hopeless: Boolean(state.conditions?.hopeless),
-      insecure: Boolean(state.conditions?.insecure),
-    },
-    potentialTrack: Array.isArray(state.potentialTrack)
-      ? state.potentialTrack.slice(0, POTENTIAL_BOXES).map(Boolean)
-      : [false, false, false, false, false],
-    teamPool: inSession() ? sharedTeamPool : Math.max(0, Number(state.teamPool || 0) || 0),
-  };
-}
-
-async function syncRealtimePlayerState() {
-  if (!inSession()) return;
-  try {
-    await syncPlayerState(buildRealtimePlayerSnapshot());
-  } catch (error) {
-    console.error('Live sync update failed', error);
-  }
-}
-
-function doRenderPartyDashboard() {
-  if (!els.gmPartyDashboard) return;
-  const active = getActiveSession();
-  renderPartyDashboard({
-    container: els.gmPartyDashboard,
-    players: realtimePlayers,
-    events: realtimeEvents,
-    sessionCode: active?.code || '',
-    role: active?.role || 'player',
-    deviceId: getDeviceId(),
-    teamPool: active?.teamPool ?? sharedTeamPool,
-    onBroadcast: (message) => {
-      void broadcastGmBroadcast(message, getDisplayName() || 'GM').catch((err) => {
-        console.error('Broadcast failed', err);
-        showToast('Could not send broadcast.');
-      });
-    },
-    onTeamAdjust: (delta, reason) => {
-      void adjustSharedTeamPool(delta, reason, getDisplayName() || state.heroName || state.characterName)
-        .then((teamPool) => {
-          sharedTeamPool = teamPool;
-          renderSharedTeamControls();
-        })
-        .catch((error) => showToast(error?.message || 'Could not change shared Team.'));
-    },
-    onEnterBattle: openEnterBattleDialog,
-    onTeamHelp: (player) => {
-      void spendSharedTeamFor(player.id, player.displayName, getDisplayName() || state.heroName || state.characterName)
-        .then((teamPool) => {
-          sharedTeamPool = teamPool;
-          renderSharedTeamControls();
-        })
-        .catch((error) => showToast(error?.message || 'Could not spend Team.'));
-    },
-    onPrompt: (player, type, payload) => {
-      void sendGmCommand({ targetUid: player.id, type, payload })
-        .then(() => showToast(`Prompt sent to ${player.displayName || 'player'}.`))
-        .catch((error) => showToast(error?.message || 'Could not send player prompt.'));
-    },
-  });
-}
-
-function handleSessionEvent(event) {
-  if (!event) return;
-  if (event.type === 'gm_broadcast' && event.data?.message?.startsWith(REFERENCE_EVENT_PREFIX)) return;
-  if (event.type === 'gm_broadcast' && !event.isHistory) {
-    const message = (event.data?.message || '').toString().trim();
-    if (message) showToast(`📣 GM: ${message}`);
-  } else if (!event.isHistory && event.type === 'team_spend' && event.data?.spendType === 'help' && event.data.targetUid === getDeviceId()) {
-    state.forwardMod = Number(state.forwardMod || 0) + 1;
-    if (els.forward) els.forward.value = String(state.forwardMod);
-    saveStateToStorage();
-    renderPreRoll();
-    showToast(`${event.fromDisplayName || 'A teammate'} spent Team to help you (+1 forward).`);
-  }
-  realtimeEvents.push(event);
-  realtimeEvents.sort((a, b) => {
-    const time = (item) => item?.timestamp?.toMillis?.() ?? new Date(item?.timestamp || 0).getTime();
-    return time(b) - time(a);
-  });
-  if (realtimeEvents.length > 30) realtimeEvents.length = 30;
-  doRenderPartyDashboard();
-}
-
-function renderSharedTeamControls() {
-  const active = getActiveSession();
-  if (els.sharedTeamControls) els.sharedTeamControls.hidden = !active;
-  if (els.teamPool?.closest('.field')) els.teamPool.closest('.field').hidden = Boolean(active);
-  if (els.sharedTeamPoolValue) els.sharedTeamPoolValue.textContent = String(Math.max(0, Number(sharedTeamPool) || 0));
-
-  if (els.teamHelpTarget) {
-    els.teamHelpTarget.replaceChildren();
-    for (const player of realtimePlayers) {
-      if (player.id === getDeviceId()) continue;
-      const option = document.createElement('option');
-      option.value = player.id;
-      option.textContent = player.displayName || 'Player';
-      els.teamHelpTarget.appendChild(option);
-    }
-    if (els.teamHelpButton) els.teamHelpButton.disabled = !els.teamHelpTarget.options.length;
-  }
-  renderPreRoll();
+function activeLabelOrder(character = state) {
+  return LABEL_ORDER.filter((key) => key !== 'soldier' || character?.playbook === 'the_soldier');
 }
 
 function openEnterBattleDialog() {
   if (els.enterBattleDialog && !els.enterBattleDialog.open) els.enterBattleDialog.showModal();
 }
 
-function renderPendingGmCommands() {
-  const command = pendingGmCommands[0];
-  if (!command || !els.gmCommandDialog || els.gmCommandDialog.open) return;
-
-  const payload = command.payload || {};
-  const reason = payload.reason ? `\n${payload.reason}` : '';
-  const descriptions = {
-    inflict_condition: `The GM asks you to mark ${payload.condition || 'a Condition'}.${reason}`,
-    shift_labels: `The GM asks you to shift ${payload.upLabel} up and ${payload.downLabel} down.${reason}`,
-    prompt_roll: `The GM asks you to roll ${getMoveNameById(payload.moveId || '')}.${payload.npcName ? `\nTarget: ${payload.npcName}.` : ''}${reason}`,
-  };
-  els.gmCommandMessage.textContent = descriptions[command.type] || 'The GM sent a prompt.';
-  els.gmCommandActions.replaceChildren();
-
-  const dismiss = document.createElement('button');
-  dismiss.className = 'btn secondary';
-  dismiss.type = 'button';
-  dismiss.textContent = 'Dismiss';
-  dismiss.addEventListener('click', () => {
-    void resolveGmCommand(command.id, 'dismissed')
-      .then(() => {
-        pendingGmCommands = pendingGmCommands.filter((item) => item.id !== command.id);
-        els.gmCommandDialog.close();
-        renderPendingGmCommands();
-      })
-      .catch((error) => showToast(error?.message || 'Could not dismiss prompt.'));
-  });
-  els.gmCommandActions.appendChild(dismiss);
-
-  const accept = document.createElement('button');
-  accept.className = 'btn primary';
-  accept.type = 'button';
-  accept.textContent = command.type === 'inflict_condition'
-    ? `Mark ${payload.condition || 'Condition'}`
-    : (command.type === 'shift_labels' ? 'Accept Shift' : 'Open in Action Engine');
-  accept.addEventListener('click', async () => {
-    try {
-      if (command.type === 'inflict_condition' && payload.condition in state.conditions) {
-        state.conditions[payload.condition] = true;
-        saveStateToStorage();
-        renderConditions();
-      } else if (command.type === 'shift_labels') {
-        const applied = await shiftLabel(payload.upLabel, payload.downLabel);
-        if (!applied) return;
-      } else if (command.type === 'prompt_roll') {
-        setView('play');
-        els.actionSelector.value = payload.moveId;
-        renderPreRoll();
-      }
-      await resolveGmCommand(command.id, 'resolved');
-      pendingGmCommands = pendingGmCommands.filter((item) => item.id !== command.id);
-      els.gmCommandDialog.close();
-      renderPendingGmCommands();
-    } catch (error) {
-      showToast(error?.message || 'Could not apply GM prompt.');
-    }
-  });
-  els.gmCommandActions.appendChild(accept);
-  els.gmCommandDialog.showModal();
-}
-
-function updateSessionUi() {
-  const active = getActiveSession();
-  const configured = isFirebaseConfigured();
-  const identityMode = getIdentityMode();
-  const deviceId = getDeviceId() || '';
-  document.getElementById('tableBoardLive').hidden = !active;
-  document.getElementById('tableEmpty').hidden = Boolean(active);
-  document.getElementById('tableCreate').disabled = !configured || Boolean(active);
-  document.getElementById('tableJoin').disabled = !configured || Boolean(active);
-  document.getElementById('tableEmptyHint').textContent = configured ? '' : 'Live sync is not configured for this deployment.';
-  renderReferencePdfLinks();
-
-  if (els.sessionIdentity) {
-    if (identityMode === 'firebase-anonymous' && deviceId) {
-      els.sessionIdentity.textContent = `ID ${deviceId.slice(0, 8)}`;
-    } else if (deviceId) {
-      els.sessionIdentity.textContent = 'Local ID';
-    } else {
-      els.sessionIdentity.textContent = '';
-    }
-  }
-
-  if (!configured) {
-    setSessionStatus('Live sync: local-only mode');
-    if (els.sessionCreate) els.sessionCreate.disabled = true;
-    if (els.sessionJoin) els.sessionJoin.disabled = true;
-    if (els.sessionLeave) els.sessionLeave.hidden = true;
-    if (els.partyDashboardSection) els.partyDashboardSection.hidden = true;
-    renderSharedTeamControls();
-    return;
-  }
-
-  if (!active) {
-    const hint = getStoredSessionHint();
-    setSessionStatus(hint?.code ? `Last session: ${hint.code}` : 'Live sync: ready');
-    if (els.sessionCreate) els.sessionCreate.disabled = false;
-    if (els.sessionJoin) els.sessionJoin.disabled = false;
-    if (els.sessionLeave) els.sessionLeave.hidden = true;
-    if (els.partyDashboardSection) els.partyDashboardSection.hidden = true;
-    renderSharedTeamControls();
-    return;
-  }
-
-  sharedTeamPool = active.teamPool ?? sharedTeamPool;
-  renderSharedTeamControls();
-  if (els.partyDashboardSection) els.partyDashboardSection.hidden = false;
-  doRenderPartyDashboard();
-
-  const roleLabel = active.role === 'gm' ? 'GM' : 'Player';
-  const countLabel = realtimePlayerCount > 0 ? ` • Connected: ${realtimePlayerCount}` : '';
-  setSessionStatus(`Session ${active.code} (${roleLabel})${countLabel}`);
-
-  if (els.sessionCreate) els.sessionCreate.disabled = true;
-  if (els.sessionJoin) els.sessionJoin.disabled = true;
-  if (els.sessionLeave) {
-    els.sessionLeave.hidden = false;
-    els.sessionLeave.textContent = active.role === 'gm' ? 'End Session' : 'Leave Session';
-  }
-}
-
-function getSessionListenerCallbacks() {
-  return {
-    onPlayerCount: (count) => {
-      realtimePlayerCount = Math.max(0, Number(count || 0) || 0);
-      updateSessionUi();
-    },
-    onPlayersUpdate: (players) => {
-      realtimePlayers = Array.isArray(players) ? players : [];
-      doRenderPartyDashboard();
-      renderSharedTeamControls();
-    },
-    onSessionUpdate: (sessionData) => {
-      sharedTeamPool = Math.max(0, Math.floor(Number(sessionData?.teamPool ?? 1) || 0));
-      renderSharedTeamControls();
-      doRenderPartyDashboard();
-    },
-    onReferenceUpdate: (url) => {
-      if (url && !/^(https?:\/\/|file:\/\/|\/|\.\/)/i.test(url)) {
-        console.error('Ignoring invalid shared reference URL');
-        showToast('The shared reference URL is invalid.');
-        return;
-      }
-      sharedReferenceUrl = url;
-      renderReferencePdfLinks();
-      renderPlaybookPdfLinks();
-    },
-    onReferenceError: () => showToast('Could not load the shared reference URL.'),
-    onCommandsUpdate: (commands) => {
-      pendingGmCommands = Array.isArray(commands) ? commands : [];
-      renderPendingGmCommands();
-    },
-    onEvent: (event) => {
-      handleSessionEvent(event);
-    },
-    onSessionStatus: (status) => {
-      if (status === 'ended' && inSession()) {
-        showToast('Session ended by GM.');
-        void leaveSession().finally(() => {
-          realtimePlayerCount = 0;
-          realtimePlayers = [];
-          realtimeEvents = [];
-          pendingGmCommands = [];
-          sharedReferenceUrl = null;
-          updateSessionUi();
-        });
-      }
-    },
-  };
-}
-
-async function handleCreateSession() {
-  if (!isFirebaseConfigured()) {
-    showToast('Live sync is not configured for this deployment yet.');
-    return;
-  }
-
-  const displayName = ensureDisplayName();
-  if (!displayName) {
-    showToast('A display name is required to create a session.');
-    return;
-  }
-
-  const nameInput = window.prompt('Session name:', 'MASK-ON Session') || '';
-  const sessionName = nameInput.trim() || 'MASK-ON Session';
-
-  try {
-    sharedReferenceUrl = '';
-    const created = await createSession({
-      sessionName,
-      deviceId: getDeviceId(),
-      ...getSessionListenerCallbacks(),
-    });
-    await syncRealtimePlayerState();
-    let referenceShared = true;
-    try {
-      await broadcastGmBroadcast(REFERENCE_EVENT_PREFIX + (localStorage.getItem(REFERENCE_PDF_URL_KEY) || ''), getDisplayName() || 'GM');
-    } catch (error) {
-      console.error('Could not share reference URL', error);
-      referenceShared = false;
-    }
-    realtimePlayerCount = Math.max(1, realtimePlayerCount);
-    updateSessionUi();
-    showToast(referenceShared
-      ? `Session ${created.sessionCode} is live.`
-      : `Session ${created.sessionCode} is live, but the reference URL could not be shared. Save it again in Reference Settings.`);
-  } catch (error) {
-    showToast(`Could not create session: ${error?.message || 'unknown error'}`);
-  }
-}
-
-async function handleJoinSession() {
-  if (!isFirebaseConfigured()) {
-    showToast('Live sync is not configured for this deployment yet.');
-    return;
-  }
-
-  const displayName = ensureDisplayName();
-  if (!displayName) {
-    showToast('A display name is required to join a session.');
-    return;
-  }
-
-  const codeInput = window.prompt('Enter session code (example: NOVA-042):', '') || '';
-  const sessionCode = codeInput.trim().toUpperCase();
-  if (!sessionCode) return;
-
-  try {
-    sharedReferenceUrl = '';
-    await joinSession({
-      sessionCode,
-      deviceId: getDeviceId(),
-      ...getSessionListenerCallbacks(),
-    });
-    await syncRealtimePlayerState();
-    updateSessionUi();
-    showToast(`Joined session ${sessionCode}.`);
-  } catch (error) {
-    showToast(`Could not join session: ${error?.message || 'unknown error'}`);
-  }
-}
-
-async function handleLeaveCurrentSession() {
-  const active = getActiveSession();
-  if (!active) return;
-
-  try {
-    if (active.role === 'gm') {
-      await endSession();
-    }
-  } catch (error) {
-    console.error('Failed to end session before leaving', error);
-  }
-
-  await leaveSession();
-  realtimePlayerCount = 0;
-  realtimePlayers = [];
-  realtimeEvents = [];
-  pendingGmCommands = [];
-  sharedReferenceUrl = null;
-  updateSessionUi();
-  showToast('Disconnected from live session.');
-}
-
 function resetStateForPlaybookSwitch() {
+  pendingShift = { up: null, down: null };
   state.selectedMoves = [];
   state.otherPlaybookMoves = [];
   state.labelChoiceByBasicMove = {};
 
   // Reset temporary/action modifiers that should not carry over to a new playbook.
   state.ongoingMod = 0;
+  state.forwardMod = 0;
   if (els.ongoingMod) els.ongoingMod.value = '0';
   if (els.forward) els.forward.value = '0';
-  if (els.spendTeam) els.spendTeam.checked = false;
-  if (els.teamSpendPlus2) els.teamSpendPlus2.checked = false;
+  if (els.hasInfluenceOverTarget) els.hasInfluenceOverTarget.checked = false;
   if (els.bullHeartOngoing) els.bullHeartOngoing.checked = false;
   if (els.otherMod) els.otherMod.value = '0';
 
@@ -898,54 +489,188 @@ function setRulesOpen(isOpen, { save = true } = {}) {
   if (save) localStorage.setItem(UI_RULES_OPEN_KEY, open ? '1' : '0');
 }
 
-function setLeftWidthPx(px, { save = true } = {}) {
-  if (!els.layout) return;
-  const n = Number(px);
-  if (!Number.isFinite(n)) return;
-  els.layout.style.setProperty('--leftWidth', `${Math.round(n)}px`);
-  if (save) localStorage.setItem(UI_LEFT_WIDTH_KEY, String(Math.round(n)));
-}
-
 function loadUiPrefs() {
   const themeRaw = localStorage.getItem(UI_THEME_KEY);
-  applyTheme(themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : 'dark', { save: false });
+  applyTheme(themeRaw === 'light' || themeRaw === 'dark' ? themeRaw : 'light', { save: false });
 
   const rulesOpenRaw = localStorage.getItem(UI_RULES_OPEN_KEY);
   const rulesOpen = rulesOpenRaw == null ? false : rulesOpenRaw === '1';
   setRulesOpen(rulesOpen, { save: false });
-
-  const leftRaw = localStorage.getItem(UI_LEFT_WIDTH_KEY);
-  const left = Number(leftRaw);
-  if (Number.isFinite(left) && left >= 240 && left <= 1200) {
-    setLeftWidthPx(left, { save: false });
-  }
 }
 
 function viewFromHash() {
   const h = (window.location.hash || '').replace(/^#/, '').trim();
-  if (h === 'create' || h === 'play' || h === 'home' || h === 'gm' || h === 'table') return h;
+  if (h === 'create' || h === 'play' || h === 'home' || h === 'gm') return h;
   return 'home';
 }
 
 function setCreateStep(step) {
-  const s = step === 'playbook' ? 'playbook' : 'details';
+  const normalized = step === 'details' ? 'identity' : step;
+  const s = BUILDER_STEPS.includes(normalized) ? normalized : 'playbook';
+  const idx = BUILDER_STEPS.indexOf(s);
   if (els.createDialog) {
     els.createDialog.dataset.createStep = s;
+  }
+  if (els.builderStepper) {
+    for (const btn of els.builderStepper.querySelectorAll('button[data-builder-nav]')) {
+      const isActive = btn.dataset.builderNav === s;
+      if (isActive) btn.setAttribute('aria-current', 'step');
+      else btn.removeAttribute('aria-current');
+    }
+  }
+  if (els.createBack) els.createBack.hidden = idx <= 0;
+  if (els.createNext) els.createNext.hidden = idx >= BUILDER_STEPS.length - 1;
+  if (els.createDialog?.open) els.createDialog.scrollTop = 0;
+}
+
+function getCreationChecklistItems() {
+  const pb = gameData?.playbooks?.[state.playbook];
+  const base = pb?.base_labels || null;
+  if (!pb || !base) return [];
+
+  const items = [
+    { step: 'playbook', label: `Playbook: ${pb.name}`, done: Boolean(state.playbook) },
+  ];
+
+  if (base.choice_add_one_to_any) {
+    items.push({
+      step: 'labels',
+      label: 'Apply starting +1 Label',
+      done: state.creation?.playbookId === state.playbook && Boolean(state.creation?.addOneDone),
+    });
+  }
+
+  if (base.special_init === 'copy_partner_then_shift') {
+    items.push({
+      step: 'moves',
+      label: 'Set Joined partner Labels & shift',
+      done: Boolean(state.joined?.copiedPartner) && Boolean(state.joined?.shifted),
+    });
+  }
+
+  const policy = getPlaybookCreationPolicy(state.playbook);
+  if (policy.kind === 'moves' && Number.isFinite(policy.pickCount)) {
+    const info = getPlaybookMoveSelectionInfo(state.playbook);
+    if (info.availableMoveCount > 0) {
+      items.push({
+        step: 'moves',
+        label: `Choose ${info.policy.pickCount} playbook move${info.policy.pickCount === 1 ? '' : 's'} (${info.optionalSelectedCount}/${info.policy.pickCount})`,
+        done: info.optionalSelectedCount === info.policy.pickCount,
+      });
+    }
+  } else if (policy.kind === 'doomsigns') {
+    const count = getSelectedDoomsignCount();
+    items.push({
+      step: 'moves',
+      label: `Choose starting Doomsign (${count}/1)`,
+      done: count >= policy.pickCount,
+    });
+  } else if (policy.kind === 'flares') {
+    const count = getSelectedFlareCount();
+    items.push({
+      step: 'moves',
+      label: `Choose 4 starting Flares (${count}/4)`,
+      done: count >= policy.pickCount,
+    });
+  }
+
+  if (state.playbook === 'the_star') {
+    const adv = (state.star?.audience?.advantages || []).length;
+    const dem = (state.star?.audience?.demands || []).length;
+    items.push({ step: 'moves', label: `Star Audience (${adv}/2 advantages, ${dem}/2 demands)`, done: adv === 2 && dem === 2 });
+  }
+  if (state.playbook === 'the_innocent') {
+    const steps = (state.innocent?.futureSteps || []).length;
+    items.push({ step: 'moves', label: `Innocent future steps (${steps}/1+)`, done: steps >= 1 });
+  }
+  if (state.playbook === 'the_joined') {
+    const extra = (state.joined?.bonds || []).filter((k) => k !== 'two_of_a_kind').length;
+    items.push({ step: 'moves', label: `Joined extra bond (${extra}/1)`, done: extra === 1 });
+    if (JOINED_PARTNER_PLAYBOOKS.includes(state.joined?.partnerPlaybook)) {
+      const pm = (state.joined?.partnerMoves || []).length;
+      items.push({ step: 'moves', label: `Partner playbook moves (${pm}/2)`, done: pm === 2 });
+    }
+  }
+
+  return items;
+}
+
+function doRenderBuilderUi() {
+  if (!gameData) return;
+  if (els.playbookGallery) {
+    renderPlaybookGallery({
+      container: els.playbookGallery,
+      gameData,
+      selectedPlaybookId: state.playbook,
+      filterSource: builderGallerySource,
+      searchQuery: builderGalleryQuery,
+      onFilterChange: (src) => {
+        builderGallerySource = src;
+        doRenderBuilderUi();
+      },
+      onSearchChange: (q) => {
+        builderGalleryQuery = q;
+        doRenderBuilderUi();
+      },
+      onSelectPlaybook: (id) => {
+        if (els.playbook && els.playbook.value !== id) {
+          els.playbook.value = id;
+          els.playbook.dispatchEvent(new Event('change'));
+        }
+      },
+    });
+  }
+
+  if (els.abilitySuggestionChips) {
+    renderAbilitySuggestionChips({
+      container: els.abilitySuggestionChips,
+      playbookId: state.playbook,
+      currentText: state.abilitiesText,
+      onUpdateText: (nextText) => {
+        state.abilitiesText = nextText;
+        if (els.abilitiesText) els.abilitiesText.value = nextText;
+        saveStateToStorage();
+        doRenderBuilderUi();
+      },
+    });
+  }
+
+  if (els.creationLabelBonus) {
+    renderCreationLabelBonus({
+      container: els.creationLabelBonus,
+      state,
+      gameData,
+      onApply: () => {
+        saveStateToStorage();
+        renderLabels();
+        renderPlaybookEdgeArea();
+        renderPreRoll();
+        doRenderBuilderUi();
+      },
+    });
+  }
+
+  if (els.creationChecklist) {
+    renderCreationChecklist({
+      container: els.creationChecklist,
+      items: getCreationChecklistItems(),
+      onJumpStep: (step) => setCreateStep(step),
+    });
   }
 }
 
 function setView(view, { updateHash = true, replace = true, render = true } = {}) {
-  const v = view === 'create' || view === 'play' || view === 'gm' || view === 'table' ? view : 'home';
-  if (v === 'table' && document.body.dataset.view && document.body.dataset.view !== 'table') previousView = document.body.dataset.view === 'create' ? 'home' : document.body.dataset.view;
+  const v = view === 'create' || view === 'play' || view === 'gm' ? view : 'home';
   document.body.dataset.view = v;
   if (els.openEndSession) els.openEndSession.hidden = v !== 'play';
   const tracker = document.getElementById('playbookTracker');
   if (tracker && v === 'create') tracker.open = true;
-  if (tracker && v === 'play') tracker.open = false;
+  if (tracker && v === 'play') tracker.open = true;
 
   if (v === 'create') {
     const s = els.createDialog?.dataset?.createStep;
-    if (s !== 'playbook' && s !== 'details') setCreateStep('details');
+    if (!BUILDER_STEPS.includes(s)) setCreateStep('identity');
+    else setCreateStep(s);
     openCreateDialog();
   } else {
     closeCreateDialog();
@@ -988,15 +713,15 @@ function validateCreation() {
 
   if (policy.kind === 'doomsigns') {
     const selectedDoomsigns = getSelectedDoomsignCount();
-    if (selectedDoomsigns !== policy.pickCount) {
-      return `Finish character creation (The Doomed): choose exactly ${policy.pickCount} Doomsign.`;
+    if (selectedDoomsigns < policy.pickCount) {
+      return `Finish character creation (The Doomed): choose at least ${policy.pickCount} Doomsign.`;
     }
   }
 
   if (policy.kind === 'flares') {
     const selectedFlares = getSelectedFlareCount();
-    if (selectedFlares !== policy.pickCount) {
-      return `Finish character creation (The Nova): choose exactly ${policy.pickCount} flares.`;
+    if (selectedFlares < policy.pickCount) {
+      return `Finish character creation (The Nova): choose at least ${policy.pickCount} flares.`;
     }
   }
 
@@ -1024,6 +749,9 @@ function validateCreation() {
     const extra = bonds.filter((k) => k !== 'two_of_a_kind');
     if (extra.length !== 1) {
       return 'Finish character creation (The Joined): choose exactly 1 additional bond besides Two of a Kind.';
+    }
+    if (JOINED_PARTNER_PLAYBOOKS.includes(state.joined?.partnerPlaybook) && (state.joined?.partnerMoves || []).length !== 2) {
+      return 'Finish character creation (The Joined): choose two moves from your other half’s playbook.';
     }
   }
 
@@ -1168,7 +896,9 @@ function applyPlaybookMoveSelectionPolicy({ persist = false } = {}) {
 }
 
 function resetCharacterState() {
+  const gm = state.gm;
   setState(JSON.parse(JSON.stringify(DEFAULT_STATE)));
+  state.gm = gm;
 
   if (gameData) {
     const playbookIds = Object.keys(gameData.playbooks || {});
@@ -1194,7 +924,6 @@ function resetCharacterState() {
     }
   }
 
-  saveStateToStorage();
 }
 
 function wireLayoutEvents() {
@@ -1205,88 +934,126 @@ function wireLayoutEvents() {
   if (els.openRules) {
     els.openRules.addEventListener('click', () => setRulesOpen(true));
   }
-
-  if (els.splitterLC && els.panelCharacter && els.layout) {
-    let startX = 0;
-    let startW = 0;
-    let dragging = false;
-
-    const clampWidth = (w) => {
-      const layoutW = els.layout.getBoundingClientRect().width;
-      const max = Math.max(320, Math.min(900, Math.floor(layoutW * 0.7)));
-      return Math.max(260, Math.min(max, Math.round(w)));
-    };
-
-    const onMove = (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - startX;
-      setLeftWidthPx(clampWidth(startW + dx), { save: false });
-    };
-
-    const onUp = () => {
-      if (!dragging) return;
-      dragging = false;
-      document.body.classList.remove('resizing');
-
-      const w = els.panelCharacter.getBoundingClientRect().width;
-      setLeftWidthPx(clampWidth(w), { save: true });
-
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-
-    els.splitterLC.addEventListener('pointerdown', (e) => {
-      if (window.matchMedia('(max-width: 1100px)').matches) return;
-      dragging = true;
-      startX = e.clientX;
-      startW = els.panelCharacter.getBoundingClientRect().width;
-      document.body.classList.add('resizing');
-      els.splitterLC.setPointerCapture?.(e.pointerId);
-
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
-    });
-
-    els.splitterLC.addEventListener('keydown', (e) => {
-      if (window.matchMedia('(max-width: 1100px)').matches) return;
-      const key = e.key;
-      if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
-      e.preventDefault();
-      const delta = key === 'ArrowLeft' ? -20 : 20;
-      const w = els.panelCharacter.getBoundingClientRect().width;
-      setLeftWidthPx(clampWidth(w + delta), { save: true });
-    });
-  }
 }
 
 function loadStateFromStorage() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    setState(sanitizeExternalState(parsed));
-    if (state.version > STATE_SCHEMA_VERSION) {
-      setStatus(`Loaded newer character schema v${state.version}. Some fields may be ignored.`);
+    if (window.localStorage.getItem(LIBRARY_KEY) === null) {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        assertSupportedCharacterVersion(parsed);
+        setState(sanitizeExternalState(parsed));
+      }
     }
+    characterLibrary = createCharacterLibrary(window.localStorage, STORAGE_KEY, () => crypto.randomUUID());
+    const active = characterLibrary.load(state);
+    assertSupportedCharacterVersion(active);
+    setState(sanitizeExternalState(active));
   } catch (err) {
-    setStatus('Autosave data was invalid and was skipped.');
-    // ignore storage corruption; user can continue
+    characterLibrary = null;
+    const message = err instanceof Error ? err.message : 'Unknown storage error.';
+    setStatus(`Could not load character library: ${message} Export any changes before leaving.`);
+    console.error('Could not load character library', err);
   }
 }
 
-function saveStateToStorage() {
+function saveStateToStorage({ refreshLibrary = true } = {}) {
+  if (autosaveTimerId !== null) {
+    window.clearTimeout(autosaveTimerId);
+    autosaveTimerId = null;
+  }
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stateForExport()));
+    if (!characterLibrary) throw new Error('Character library is unavailable.');
+    characterLibrary.save(stateForExport());
+    saveRevision += 1;
     setStatus('Saved locally.');
-    void syncRealtimePlayerState();
+    if (refreshLibrary) renderCharacterLibrary();
+    return true;
   } catch (err) {
-    setStatus('Local save failed. Export your character file as backup.');
+    const message = err instanceof Error ? err.message : 'Unknown storage error.';
+    setStatus(`Local save failed: ${message} Export your character file as backup.`);
+    return false;
+  }
+}
+
+function scheduleAutosave() {
+  setStatus('Unsaved edits...');
+  if (autosaveTimerId !== null) window.clearTimeout(autosaveTimerId);
+  autosaveTimerId = window.setTimeout(() => {
+    autosaveTimerId = null;
+    saveStateToStorage({ refreshLibrary: false });
+  }, 250);
+}
+
+function flushPendingAutosave() {
+  if (autosaveTimerId !== null) {
+    window.clearTimeout(autosaveTimerId);
+    autosaveTimerId = null;
+    saveStateToStorage({ refreshLibrary: true });
+  }
+}
+
+function renderCharacterLibrary() {
+  const container = document.getElementById('characterLibrary');
+  document.getElementById('libraryCharacterName').value = state.characterName || '';
+  container.replaceChildren();
+  if (!characterLibrary) {
+    container.textContent = 'Character library unavailable. Export your character as a backup.';
+    return;
+  }
+  for (const entry of characterLibrary.list()) {
+    const row = document.createElement('div');
+    row.className = 'buttonRow';
+    const name = document.createElement('span');
+    const playbook = gameData?.playbooks?.[entry.playbook]?.name || entry.playbook;
+    name.textContent = `${entry.name}${playbook ? ` — ${playbook}` : ''}${entry.active ? ' (current)' : ''}`;
+    row.appendChild(name);
+    if (!entry.active) {
+      const select = document.createElement('button');
+      select.type = 'button';
+      select.className = 'btn secondary';
+      select.textContent = 'Select';
+      select.setAttribute('aria-label', `Select ${entry.name}`);
+      select.addEventListener('click', () => {
+        flushPendingAutosave();
+        try {
+          const next = characterLibrary.switchTo(entry.id, stateForExport(), (character) => {
+            assertSupportedCharacterVersion(character);
+            sanitizeExternalState(character);
+          });
+          setState(sanitizeExternalState(next));
+          renderAll();
+          setStatus('Character selected.');
+        } catch (error) {
+          showToast(`Could not select character: ${error.message}`);
+        }
+      });
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn secondary';
+      remove.textContent = 'Delete';
+      remove.setAttribute('aria-label', `Delete ${entry.name}`);
+      remove.addEventListener('click', async () => {
+        if (!await showConfirm(`Delete ${entry.name} from this browser? This cannot be undone.`, {
+          title: 'Delete character?', confirmLabel: 'Delete',
+        })) return;
+        try {
+          characterLibrary.remove(entry.id);
+          renderCharacterLibrary();
+          setStatus('Character deleted.');
+        } catch (error) {
+          showToast(`Could not delete character: ${error.message}`);
+        }
+      });
+      row.append(select, remove);
+    }
+    container.appendChild(row);
   }
 }
 
 function exportCharacter() {
+  flushPendingAutosave();
   const blob = new Blob([JSON.stringify(stateForExport(), null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1298,18 +1065,79 @@ function exportCharacter() {
   URL.revokeObjectURL(url);
 }
 
+async function prepareCharacterPdf() {
+  flushPendingAutosave();
+  const character = stateForExport();
+  const playbookName = gameData?.playbooks?.[character.playbook]?.name;
+  const response = await fetch('./vendor/pdf/DejaVuSans.ttf');
+  if (!response.ok) throw new Error(`Could not load the PDF font (HTTP ${response.status}).`);
+  const bytes = await createCharacterPdf({
+    character,
+    playbookName,
+    gameData,
+    pdfLib: window.PDFLib,
+    fontkit: window.fontkit,
+    fontBytes: await response.arrayBuffer(),
+  });
+  return { bytes, filename: `${safeFilename(character.characterName)}_masks.pdf` };
+}
+
+async function exportCharacterPdf() {
+  try {
+    setStatus('Preparing character PDF...');
+    const { bytes, filename } = await prepareCharacterPdf();
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setStatus('Character PDF prepared.');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown PDF export error.';
+    setStatus(`PDF export failed: ${message}`);
+    showToast(`PDF export failed: ${message}`);
+  }
+}
+
+async function previewCharacterPdf() {
+  const dialog = document.getElementById('pdfPreviewDialog');
+  if (pdfPreviewPending || dialog.open) return;
+  pdfPreviewPending = true;
+  try {
+    setStatus('Preparing character PDF preview...');
+    const { bytes, filename } = await prepareCharacterPdf();
+    pdfPreviewUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    document.getElementById('pdfPreviewFrame').src = pdfPreviewUrl;
+    const download = document.getElementById('pdfPreviewDownload');
+    download.href = pdfPreviewUrl;
+    download.download = filename;
+    dialog.showModal();
+    setStatus('Character PDF preview ready.');
+  } catch (error) {
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    pdfPreviewUrl = null;
+    const message = error instanceof Error ? error.message : 'Unknown PDF preview error.';
+    setStatus(`PDF preview failed: ${message}`);
+    showToast(`PDF preview failed: ${message}`);
+  } finally {
+    pdfPreviewPending = false;
+  }
+}
+
 async function importCharacterFile(file) {
   if (!file) return;
   try {
     const text = await file.text();
     const parsed = JSON.parse(text);
+    assertSupportedCharacterVersion(parsed);
     const next = sanitizeExternalState(parsed);
 
+    if (!characterLibrary) throw new Error('Character library is unavailable.');
+    characterLibrary.add(next);
     setState(next);
-    if (state.version > STATE_SCHEMA_VERSION) {
-      setStatus(`Loaded newer character schema v${state.version}. Some fields may be ignored.`);
-    }
-    saveStateToStorage();
     renderAll();
     setStatus('Character imported successfully.');
   } catch (err) {
@@ -1318,43 +1146,160 @@ async function importCharacterFile(file) {
   }
 }
 
+function exportFullLibrary() {
+  flushPendingAutosave();
+  if (!characterLibrary) {
+    showToast('Character library is unavailable.');
+    return;
+  }
+  const payload = characterLibrary.exportLibrary();
+  const stamp = new Date().toISOString().slice(0, 10);
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `mask-on_library_backup_${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast(`Backed up ${payload.characters.length} character${payload.characters.length === 1 ? '' : 's'}.`);
+}
+
+async function importLibraryBackupFile(file) {
+  if (!file) return;
+  const text = await file.text();
+  const parsed = JSON.parse(text);
+  if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.characters) || !parsed.characters.length) {
+    throw new Error('This file is not a valid MASK-ON library backup. Use Load Character (.json) for a single hero.');
+  }
+  const count = parsed.characters.length;
+  const accepted = await showConfirm(
+    `Restore ${count} character${count === 1 ? '' : 's'} from this backup? This replaces the characters currently saved in this browser.`,
+    { title: 'Restore library backup?', confirmLabel: 'Restore Backup' },
+  );
+  if (!accepted) return;
+  if (!characterLibrary) throw new Error('Character library is unavailable.');
+  const active = characterLibrary.importLibrary(parsed, (character) => {
+    assertSupportedCharacterVersion(character);
+    return sanitizeExternalState(character);
+  });
+  setState(sanitizeExternalState(active));
+  renderAll();
+  setStatus(`Restored ${count} character${count === 1 ? '' : 's'} from backup.`);
+  showToast(`Restored ${count} character${count === 1 ? '' : 's'} from backup.`);
+}
+
 function renderLabels() {
   els.labels.replaceChildren();
 
   const showSoldier = state.playbook === 'the_soldier';
+  const isPlay = document.body.dataset.view === 'play';
 
-  for (const key of LABEL_ORDER) {
+  // Clear pendingShift if a selected label became locked or unavailable.
+  const lockedSet = new Set(Array.isArray(state.lockedLabels) ? state.lockedLabels : []);
+  if (pendingShift.up && (lockedSet.has(pendingShift.up) || (pendingShift.up === 'soldier' && !showSoldier))) pendingShift.up = null;
+  if (pendingShift.down && (lockedSet.has(pendingShift.down) || (pendingShift.down === 'soldier' && !showSoldier))) pendingShift.down = null;
+
+  if (els.shiftModeStatus) {
+    els.shiftModeStatus.replaceChildren();
+    if (pendingShift.up) {
+      const txt = document.createElement('span');
+      txt.textContent = `Shift ${LABEL_DISPLAY[pendingShift.up] || pendingShift.up} ▲ — tap ▼ on another Label`;
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'btn secondary compactBtn';
+      cancel.textContent = 'Cancel';
+      cancel.addEventListener('click', () => {
+        pendingShift = { up: null, down: null };
+        renderLabels();
+      });
+      els.shiftModeStatus.append(txt, cancel);
+    } else if (pendingShift.down) {
+      const txt = document.createElement('span');
+      txt.textContent = `Shift ${LABEL_DISPLAY[pendingShift.down] || pendingShift.down} ▼ — tap ▲ on another Label`;
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'btn secondary compactBtn';
+      cancel.textContent = 'Cancel';
+      cancel.addEventListener('click', () => {
+        pendingShift = { up: null, down: null };
+        renderLabels();
+      });
+      els.shiftModeStatus.append(txt, cancel);
+    } else {
+      els.shiftModeStatus.textContent = isPlay
+        ? 'Tap ▲ on one Label and ▼ on another to shift'
+        : 'Labels range from -2 to +3';
+    }
+  }
+
+  const handleQuickShiftTap = async (direction, key) => {
+    if (lockedSet.has(key)) {
+      showToast('Unlock this Label before shifting it.');
+      return;
+    }
+    if (direction === 'up') {
+      if (pendingShift.up === key) {
+        pendingShift.up = null;
+        renderLabels();
+        return;
+      }
+      if (pendingShift.down && pendingShift.down !== key) {
+        const downKey = pendingShift.down;
+        pendingShift = { up: null, down: null };
+        await shiftLabel(key, downKey);
+        return;
+      }
+      pendingShift = { up: key, down: null };
+      renderLabels();
+    } else {
+      if (pendingShift.down === key) {
+        pendingShift.down = null;
+        renderLabels();
+        return;
+      }
+      if (pendingShift.up && pendingShift.up !== key) {
+        const upKey = pendingShift.up;
+        pendingShift = { up: null, down: null };
+        await shiftLabel(upKey, key);
+        return;
+      }
+      pendingShift = { up: null, down: key };
+      renderLabels();
+    }
+  };
+
+  const SCALE_VALUES = [-2, -1, 0, 1, 2, 3];
+  const displayOrder = ['freak', 'danger', 'savior', 'superior', 'mundane', 'soldier'];
+
+  for (const key of displayOrder) {
     if (key === 'soldier' && !showSoldier) continue;
 
+    const val = clampLabel(Number(state.labels[key] ?? 0));
+    const locked = lockedSet.has(key);
+
     const row = document.createElement('div');
-    row.className = 'labelRow';
+    row.className = 'labelTrackRow';
+    row.dataset.labelKey = key;
+    if (locked) row.classList.add('labelLocked');
+    if (pendingShift.up === key) row.classList.add('shiftPendingUp');
+    if (pendingShift.down === key) row.classList.add('shiftPendingDown');
 
-    const name = document.createElement('div');
+    const nameCol = document.createElement('div');
+    nameCol.className = 'labelTrackNameCol';
+
+    const name = document.createElement('span');
     name.className = 'labelName';
-    name.textContent = LABEL_DISPLAY[key] ?? key;
-
-    const input = document.createElement('input');
-    input.type = 'number';
-    input.min = String(LABEL_MIN);
-    input.max = String(LABEL_MAX);
-    input.step = '1';
-    input.value = String(state.labels[key] ?? 0);
-    input.disabled = Array.isArray(state.lockedLabels) && state.lockedLabels.includes(key);
-    input.addEventListener('change', () => {
-      if (state.lockedLabels?.includes(key)) return;
-      state.labels[key] = clampLabel(Number(input.value));
-      input.value = String(state.labels[key]);
-      saveStateToStorage();
-      renderPreRoll();
-    });
+    name.textContent = (LABEL_DISPLAY[key] ?? key).toUpperCase();
 
     const lockButton = document.createElement('button');
-    lockButton.className = 'btn secondary labelLock';
+    lockButton.className = 'labelLockBtn';
     lockButton.type = 'button';
-    const locked = Array.isArray(state.lockedLabels) && state.lockedLabels.includes(key);
-    lockButton.textContent = locked ? 'Unlock' : 'Lock';
+    lockButton.textContent = locked ? '🔒' : '🔓';
+    lockButton.title = locked ? `Unlock ${LABEL_DISPLAY[key] ?? key}` : `Lock ${LABEL_DISPLAY[key] ?? key}`;
+    lockButton.setAttribute('aria-label', locked ? `Unlock ${LABEL_DISPLAY[key] ?? key}` : `Lock ${LABEL_DISPLAY[key] ?? key}`);
     lockButton.setAttribute('aria-pressed', String(locked));
-    row.classList.toggle('labelLocked', locked);
     lockButton.addEventListener('click', () => {
       const current = new Set(state.lockedLabels || []);
       if (current.has(key)) current.delete(key);
@@ -1363,10 +1308,70 @@ function renderLabels() {
       saveStateToStorage();
       renderLabels();
     });
+    nameCol.append(name, lockButton);
+    row.appendChild(nameCol);
 
-    row.appendChild(name);
-    row.appendChild(input);
-    row.appendChild(lockButton);
+    const scaleWrap = document.createElement('div');
+    scaleWrap.className = 'labelScaleSteps';
+    scaleWrap.setAttribute('role', 'group');
+    scaleWrap.setAttribute('aria-label', `${LABEL_DISPLAY[key] ?? key} scale`);
+
+    for (const stepVal of SCALE_VALUES) {
+      const stepBtn = document.createElement('button');
+      stepBtn.type = 'button';
+      const isActive = stepVal === val;
+      stepBtn.className = `labelScaleStep${isActive ? ' active' : ''}`;
+      stepBtn.textContent = stepVal > 0 ? `+${stepVal}` : String(stepVal);
+      stepBtn.disabled = locked;
+      stepBtn.setAttribute('aria-pressed', String(isActive));
+      stepBtn.addEventListener('click', () => {
+        if (locked) return;
+        if (!isPlay) {
+          state.labels[key] = clampLabel(stepVal);
+          saveStateToStorage();
+          renderLabels();
+          renderPreRoll();
+          doRenderBuilderUi();
+          return;
+        }
+        if (stepVal > val) {
+          void handleQuickShiftTap('up', key);
+        } else if (stepVal < val) {
+          void handleQuickShiftTap('down', key);
+        }
+      });
+      scaleWrap.appendChild(stepBtn);
+    }
+    row.appendChild(scaleWrap);
+
+    if (isPlay) {
+      const shiftBtns = document.createElement('div');
+      shiftBtns.className = 'labelTrackShiftBtns';
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'labelShiftBtn down';
+      downBtn.textContent = '▼';
+      downBtn.disabled = locked;
+      downBtn.title = `Shift ${LABEL_DISPLAY[key] ?? key} down`;
+      downBtn.setAttribute('aria-label', `Shift ${LABEL_DISPLAY[key] ?? key} down`);
+      downBtn.setAttribute('aria-pressed', String(pendingShift.down === key));
+      downBtn.addEventListener('click', () => { void handleQuickShiftTap('down', key); });
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'labelShiftBtn up';
+      upBtn.textContent = '▲';
+      upBtn.disabled = locked;
+      upBtn.title = `Shift ${LABEL_DISPLAY[key] ?? key} up`;
+      upBtn.setAttribute('aria-label', `Shift ${LABEL_DISPLAY[key] ?? key} up`);
+      upBtn.setAttribute('aria-pressed', String(pendingShift.up === key));
+      upBtn.addEventListener('click', () => { void handleQuickShiftTap('up', key); });
+
+      shiftBtns.append(downBtn, upBtn);
+      row.appendChild(shiftBtns);
+    }
+
     els.labels.appendChild(row);
   }
 }
@@ -1385,19 +1390,30 @@ function renderConditions() {
 
   const conds = gameData.system?.conditions || {};
   const order = ['afraid', 'angry', 'guilty', 'hopeless', 'insecure'];
+  const markedCount = order.filter((key) => Boolean(state.conditions[key])).length;
+
+  if (els.conditionCountBadge) {
+    els.conditionCountBadge.textContent = markedCount >= 5
+      ? '5/5 Marked — Taken Out Risk!'
+      : `${markedCount}/5 Marked`;
+    els.conditionCountBadge.className = `conditionCountBadge${markedCount >= 5 ? ' bad' : (markedCount >= 3 ? ' warn' : '')}`;
+  }
 
   for (const key of order) {
     const cond = conds[key];
+    const isMarked = Boolean(state.conditions[key]);
     const row = document.createElement('label');
-    row.className = 'conditionRow';
+    row.className = `conditionRow${isMarked ? ' isMarked' : ''}`;
+    row.dataset.condition = key;
 
     const cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.checked = Boolean(state.conditions[key]);
+    cb.checked = isMarked;
     cb.addEventListener('change', () => {
       const wasMarked = Boolean(state.conditions[key]);
       state.conditions[key] = cb.checked;
       saveStateToStorage();
+      renderConditions();
       renderPreRoll();
       if (wasMarked && !cb.checked) {
         const trigger = cond?.clear_trigger || CONDITION_CLEARING_TRIGGERS[key];
@@ -1408,23 +1424,69 @@ function renderConditions() {
     const txt = document.createElement('div');
     txt.className = 'conditionText';
 
+    const headerRow = document.createElement('div');
+    headerRow.className = 'conditionHeaderRow';
+
     const name = document.createElement('div');
     name.className = 'name';
     name.textContent = cond?.name ?? key;
 
-    const desc = document.createElement('div');
-    desc.className = 'desc';
-    desc.textContent = describeConditionPenalty(key, cond);
+    const penaltyPill = document.createElement('span');
+    penaltyPill.className = 'conditionPenaltyPill';
+    penaltyPill.textContent = describeConditionPenalty(key, cond);
+
+    headerRow.append(name, penaltyPill);
+
     const clear = document.createElement('div');
     clear.className = 'conditionClearTrigger';
     clear.textContent = `Clear: ${cond?.clear_trigger || CONDITION_CLEARING_TRIGGERS[key] || 'Follow the move or fiction.'}`;
 
-    txt.appendChild(name);
-    txt.appendChild(desc);
-    txt.appendChild(clear);
+    txt.append(headerRow, clear);
 
     row.appendChild(cb);
     row.appendChild(txt);
+    els.conditions.appendChild(row);
+  }
+
+  // Newborn: "Damage" move adds the Damaged condition (+1 to Take a Powerful Blow while marked).
+  const hasDamageMove = (Array.isArray(state.selectedMoves) && state.selectedMoves.includes('damage'))
+    || (Array.isArray(state.otherPlaybookMoves) && state.otherPlaybookMoves.some((m) => m.moveId === 'damage'));
+  if (hasDamageMove) {
+    const isDamaged = Boolean(state.newborn?.damaged);
+    const row = document.createElement('label');
+    row.className = `conditionRow${isDamaged ? ' isMarked' : ''}`;
+    row.dataset.condition = 'damaged';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = isDamaged;
+    cb.addEventListener('change', () => {
+      state.newborn.damaged = cb.checked;
+      saveStateToStorage();
+      renderConditions();
+      doRenderPlaybookSpotlight();
+      renderPreRoll();
+    });
+
+    const txt = document.createElement('div');
+    txt.className = 'conditionText';
+
+    const headerRow = document.createElement('div');
+    headerRow.className = 'conditionHeaderRow';
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = 'Damaged (Newborn)';
+    const penaltyPill = document.createElement('span');
+    penaltyPill.className = 'conditionPenaltyPill';
+    penaltyPill.textContent = '+1 to Take a Powerful Blow';
+    headerRow.append(name, penaltyPill);
+
+    const clear = document.createElement('div');
+    clear.className = 'conditionClearTrigger';
+    clear.textContent = 'Clear: Get repaired or spend time recovering.';
+
+    txt.append(headerRow, clear);
+    row.append(cb, txt);
     els.conditions.appendChild(row);
   }
 
@@ -1455,8 +1517,8 @@ function renderShiftSelectors() {
   }
 }
 
-async function shiftLabel(upKey, downKey) {
-  if (!upKey || !downKey || upKey === downKey) return;
+async function shiftLabel(upKey, downKey, { confirmCondition = false, character = state } = {}) {
+  if (!upKey || !downKey || upKey === downKey) return false;
   const plan = planLabelShift(state.labels, state.lockedLabels, upKey, downKey);
   if (!plan.ok && plan.reason === 'locked') {
     showToast('Unlock a Label before shifting it.');
@@ -1476,37 +1538,90 @@ async function shiftLabel(upKey, downKey) {
 
   const cappedLabel = plan.cappedLabels[0];
   const capValue = cappedLabel.value;
-  const marked = await chooseConditionToMark(`Label is already at cap (${capValue}). Mark a Condition instead:`);
+  const marked = await chooseConditionToMark(`Label is already at cap (${capValue}). Mark a Condition instead:`, undefined, {
+    confirmChange: confirmCondition, character,
+  });
   if (!marked) return false;
+  if (state !== character) {
+    showToast('Character changed. Review the Label shift again.');
+    return false;
+  }
   applyShift();
   showToast(`${LABEL_DISPLAY[cappedLabel.key] || cappedLabel.key} stayed at its cap; a Condition was marked.`);
   return true;
 }
 
-function chooseConditionToMark(message, onSelect) {
+function chooseConditionToMark(message, onSelect, { confirmChange = false, character = state } = {}) {
   if (!els.conditionMarkDialog || !els.conditionMarkOptions) return Promise.resolve(false);
   const unmarked = Object.keys(state.conditions || {}).filter((key) => !state.conditions[key]);
   if (!unmarked.length) {
-    showToast('All Conditions are already marked.');
-    return Promise.resolve(false);
+    els.conditionMarkMessage.textContent = 'All 5 Conditions are already marked — you are Taken Out! You lose consciousness or flee the scene. When the GM brings you back in a later scene, clear one Condition.';
+    els.conditionMarkOptions.replaceChildren();
+    return new Promise((resolve) => {
+      conditionMarkResolver = resolve;
+      for (const key of Object.keys(state.conditions || {})) {
+        const button = document.createElement('button');
+        button.className = 'btn secondary';
+        button.type = 'button';
+        button.textContent = `Return & Clear ${gameData?.system?.conditions?.[key]?.name || key}`;
+        button.addEventListener('click', () => {
+          if (state !== character) {
+            finishConditionMark(false);
+            return;
+          }
+          state.conditions[key] = false;
+          saveStateToStorage();
+          renderConditions();
+          renderPreRoll();
+          showToast(`Taken Out resolved — cleared ${gameData?.system?.conditions?.[key]?.name || key} upon returning.`);
+          finishConditionMark(true);
+        });
+        els.conditionMarkOptions.appendChild(button);
+      }
+      const stayOut = document.createElement('button');
+      stayOut.className = 'btn primary';
+      stayOut.type = 'button';
+      stayOut.textContent = 'Accept Taken Out (keep all marked)';
+      stayOut.addEventListener('click', () => {
+        showToast('You are Taken Out! Clear one Condition when you return in a later scene.');
+        finishConditionMark(true);
+      });
+      els.conditionMarkOptions.appendChild(stayOut);
+      els.conditionMarkDialog.showModal();
+    });
   }
 
   els.conditionMarkMessage.textContent = message;
   els.conditionMarkOptions.replaceChildren();
   return new Promise((resolve) => {
+    let pending = false;
     conditionMarkResolver = resolve;
     for (const key of unmarked) {
       const button = document.createElement('button');
       button.className = 'btn primary';
       button.type = 'button';
-      button.textContent = LABEL_DISPLAY[key] || key;
-      button.addEventListener('click', () => {
-        if (typeof onSelect === 'function') onSelect(key);
-        else state.conditions[key] = true;
-        saveStateToStorage();
-        renderConditions();
-        renderPreRoll();
-        finishConditionMark(true);
+      button.textContent = gameData?.system?.conditions?.[key]?.name || key;
+      button.addEventListener('click', async () => {
+        if (pending) return;
+        pending = true;
+        try {
+          if (confirmChange && !await showConfirm(`Mark ${gameData?.system?.conditions?.[key]?.name || key}?`, {
+            title: 'Confirm Condition', confirmLabel: 'Mark Condition',
+          })) return;
+          if (state !== character || state.conditions[key]) {
+            showToast('Character or Condition changed. Choose again.');
+            return;
+          }
+          if (typeof onSelect === 'function') {
+            if (onSelect(key) === false) return;
+          } else state.conditions[key] = true;
+          saveStateToStorage();
+          renderConditions();
+          renderPreRoll();
+          finishConditionMark(true);
+        } finally {
+          pending = false;
+        }
       });
       els.conditionMarkOptions.appendChild(button);
     }
@@ -1521,41 +1636,6 @@ function finishConditionMark(marked) {
     resolve(Boolean(marked));
   }
   if (els.conditionMarkDialog?.open) els.conditionMarkDialog.close();
-}
-
-function renderSingleLabelShiftChoice(container) {
-  const row = document.createElement('div');
-  row.className = 'fieldGrid';
-  const select = document.createElement('select');
-  const locked = new Set(state.lockedLabels || []);
-  for (const key of LABEL_ORDER.filter((label) => !locked.has(label))) {
-    const option = document.createElement('option');
-    option.value = key;
-    option.textContent = LABEL_DISPLAY[key] || key;
-    select.appendChild(option);
-  }
-  const apply = document.createElement('button');
-  apply.className = 'btn secondary';
-  apply.type = 'button';
-  apply.textContent = 'Apply shift down';
-  apply.addEventListener('click', async () => {
-    const key = select.value;
-    if (!key) return;
-    const current = Number(state.labels[key] ?? 0);
-    if (current - 1 < LABEL_MIN) {
-      const marked = await chooseConditionToMark(`Label is already at cap (${LABEL_MIN}). Mark a Condition instead:`);
-      if (!marked) return;
-    } else {
-      state.labels[key] = current - 1;
-    }
-    saveStateToStorage();
-    renderLabels();
-    renderPreRoll();
-    row.remove();
-  });
-  row.appendChild(select);
-  row.appendChild(apply);
-  container.appendChild(row);
 }
 
 function renderPlaybookSelect() {
@@ -1592,7 +1672,7 @@ function renderPlaybookSelect() {
 }
 
 function renderPlaybookPdfLinks() {
-  const href = (inSession() && sharedReferenceUrl !== null ? sharedReferenceUrl : localStorage.getItem(REFERENCE_PDF_URL_KEY) || '').trim();
+  const href = (localStorage.getItem(REFERENCE_PDF_URL_KEY) || '').trim();
   const pbName = gameData?.playbooks?.[state.playbook]?.name || 'this playbook';
   const links = [els.playbookPdfSelectLink, els.playbookPdfCreateLink, els.playbookPdfPlayLink];
 
@@ -1612,20 +1692,15 @@ function renderPlaybookPdfLinks() {
 
 function renderReferencePdfLinks() {
   const localUrl = (localStorage.getItem(REFERENCE_PDF_URL_KEY) || '').trim();
-  const url = (inSession() && sharedReferenceUrl !== null ? sharedReferenceUrl : localUrl).trim();
   for (const [link, hint] of [
     [els.homeReferencePdfLink, els.homeReferencePdfHint],
-    [els.gmReferencePdfLink, els.gmReferencePdfHint],
   ]) {
     if (!link || !hint) continue;
-    const configured = Boolean(url);
+    const configured = Boolean(localUrl);
     link.hidden = !configured;
     hint.hidden = configured;
-    if (configured) link.href = url;
+    if (configured) link.href = localUrl;
   }
-  const tableLink = document.getElementById('tableReferencePdfLink');
-  tableLink.hidden = !url;
-  if (url) tableLink.href = url;
   if (els.referencePdfUrlInput) els.referencePdfUrlInput.value = localUrl;
 }
 
@@ -1635,21 +1710,12 @@ async function saveReferencePdfUrl() {
     showToast('Enter an http, https, file, or site-relative URL.');
     return false;
   }
-  if (inSession() && getActiveSession()?.role === 'gm') {
-    try {
-      await broadcastGmBroadcast(REFERENCE_EVENT_PREFIX + url, getDisplayName() || 'GM');
-      sharedReferenceUrl = url;
-    } catch (error) {
-      showToast(`Could not share reference URL: ${error?.message || 'unknown error'}`);
-      return false;
-    }
-  }
   if (url) localStorage.setItem(REFERENCE_PDF_URL_KEY, url);
   else localStorage.removeItem(REFERENCE_PDF_URL_KEY);
   renderReferencePdfLinks();
   els.referenceSettingsDialog?.close();
   renderPlaybookPdfLinks();
-  showToast(inSession() && getActiveSession()?.role === 'gm' ? 'Reference URL shared with the table.' : (url ? 'Reference URL saved on this device.' : 'Reference URL cleared.'));
+  showToast(url ? 'Reference URL saved on this device.' : 'Reference URL cleared.');
   return true;
 }
 
@@ -1670,14 +1736,24 @@ function renderInfluenceLists() {
       name.type = 'text';
       name.value = entry.name || '';
       name.placeholder = 'Name';
+      name.addEventListener('input', () => {
+        state[fieldName][index].name = name.value;
+        scheduleAutosave();
+        if (fieldName === 'influenceIHave') renderInfluencePeekStrip();
+      });
       name.addEventListener('change', () => {
         state[fieldName][index].name = name.value;
         saveStateToStorage();
+        if (fieldName === 'influenceIHave') renderInfluencePeekStrip();
       });
       const notes = document.createElement('input');
       notes.type = 'text';
       notes.value = entry.notes || '';
       notes.placeholder = 'Notes';
+      notes.addEventListener('input', () => {
+        state[fieldName][index].notes = notes.value;
+        scheduleAutosave();
+      });
       notes.addEventListener('change', () => {
         state[fieldName][index].notes = notes.value;
         saveStateToStorage();
@@ -1728,6 +1804,113 @@ function renderInfluenceLists() {
 
   renderList(els.influenceOverMe, 'influenceOverMe', true);
   renderList(els.influenceIHave, 'influenceIHave', false);
+  renderInfluencePeekStrip();
+}
+
+function renderInfluencePeekStrip() {
+  if (!els.influencePeekStrip) return;
+  els.influencePeekStrip.replaceChildren();
+
+  const targets = (Array.isArray(state.influenceIHave) ? state.influenceIHave : [])
+    .filter((entry) => (entry?.name || '').trim().length > 0);
+  const influenceChecked = Boolean(els.hasInfluenceOverTarget?.checked);
+
+  if (!influenceChecked) activeInfluenceTargetId = '';
+  if (activeInfluenceTargetId && !targets.some((t) => t.id === activeInfluenceTargetId)) {
+    activeInfluenceTargetId = '';
+  }
+
+  const label = document.createElement('span');
+  label.className = 'influencePeekLabel';
+  label.textContent = 'You hold Influence over:';
+  els.influencePeekStrip.appendChild(label);
+
+  if (!targets.length) {
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'influencePeekEmptyBtn';
+    addBtn.textContent = 'None listed yet — + Add on Story & Influence tab';
+    addBtn.addEventListener('click', () => {
+      document.querySelector('button[data-sheet-tab="story"]')?.click();
+    });
+    els.influencePeekStrip.appendChild(addBtn);
+    return;
+  }
+
+  for (const entry of targets) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    const isActive = influenceChecked && activeInfluenceTargetId === entry.id;
+    chip.className = `influencePeekChip${isActive ? ' active' : ''}`;
+    chip.setAttribute('aria-pressed', String(isActive));
+    chip.textContent = entry.name.trim();
+    if (entry.notes?.trim()) chip.title = entry.notes.trim();
+    chip.addEventListener('click', () => {
+      if (!els.hasInfluenceOverTarget) return;
+      if (isActive) {
+        activeInfluenceTargetId = '';
+        els.hasInfluenceOverTarget.checked = false;
+      } else {
+        activeInfluenceTargetId = entry.id;
+        els.hasInfluenceOverTarget.checked = true;
+      }
+      renderPreRoll();
+    });
+    els.influencePeekStrip.appendChild(chip);
+  }
+}
+
+function renderPlayTeamMoves() {
+  if (!els.playTeamMoves) return;
+  els.playTeamMoves.replaceChildren();
+  const teamMoves = PLAYBOOK_TEAM_MOVES[state.playbook];
+  if (!teamMoves) {
+    els.playTeamMoves.textContent = 'Choose a playbook to view your Celebration and Vulnerability Team Moves.';
+    return;
+  }
+  const addItem = (heading, text) => {
+    const item = document.createElement('div');
+    item.className = 'playTeamMoveItem';
+    const title = document.createElement('strong');
+    title.textContent = heading;
+    const body = document.createElement('p');
+    body.textContent = text;
+    item.append(title, body);
+    els.playTeamMoves.appendChild(item);
+  };
+  addItem('Share a triumphant celebration', teamMoves.celebration);
+  addItem('Share a vulnerability or weakness', teamMoves.vulnerability);
+}
+
+function renderPlayMomentBanner() {
+  if (!els.playMomentBanner) return;
+  const moment = state.momentOfTruth || {};
+  const readyFirst = Boolean(moment.unlocked && !moment.used);
+  const readySecond = Boolean(moment.unlockedSecond && !moment.usedSecond);
+  const ready = readyFirst || readySecond;
+
+  els.playMomentBanner.hidden = !ready;
+  els.playMomentBanner.replaceChildren();
+  if (!ready) return;
+
+  const text = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = readySecond && !readyFirst ? 'Moment of Truth (2nd Use) Ready' : 'Moment of Truth Ready';
+  const sub = document.createElement('div');
+  sub.className = 'muted';
+  sub.textContent = 'Unlocked! Activate anytime to take full spotlight control, then lock a Label.';
+  text.append(title, sub);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn primary compactBtn';
+  btn.textContent = 'Open Moment';
+  btn.addEventListener('click', () => {
+    document.querySelector('button[data-sheet-tab="growth"]')?.click();
+    document.getElementById('momentOfTruthSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  els.playMomentBanner.append(text, btn);
 }
 
 function renderPotentialTrack() {
@@ -1777,18 +1960,31 @@ function renderPotentialTrack() {
     els.potentialHint.appendChild(msg);
 
     if (marked >= POTENTIAL_BOXES) {
+      const btnRow = document.createElement('div');
+      btnRow.className = 'buttonRow';
+      btnRow.style.marginTop = '8px';
+
+      const goAdv = document.createElement('button');
+      goAdv.type = 'button';
+      goAdv.className = 'btn primary compactBtn';
+      goAdv.textContent = 'Choose Advancement →';
+      goAdv.addEventListener('click', () => {
+        const growthTab = document.querySelector('button[data-sheet-tab="growth"]');
+        growthTab?.click();
+      });
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn secondary';
-      btn.style.marginTop = '8px';
-      btn.textContent = 'Clear Potential (after advancing)';
+      btn.className = 'btn secondary compactBtn';
+      btn.textContent = 'Clear Potential';
       btn.addEventListener('click', () => {
         state.potentialTrack = [false, false, false, false, false];
         saveStateToStorage();
         renderPotentialTrack();
         renderAdvancements();
       });
-      els.potentialHint.appendChild(btn);
+      btnRow.append(goAdv, btn);
+      els.potentialHint.appendChild(btnRow);
     }
   }
 }
@@ -1842,7 +2038,9 @@ function renderAdvancements() {
     els.advancements.appendChild(prompt);
   }
 
+  const playbookHasOwnMoves = (gameData?.playbooks?.[state.playbook]?.playbook_moves || []).length > 0;
   for (let i = 0; i < STANDARD_ADVANCEMENTS.length; i += 1) {
+    if (!playbookHasOwnMoves && (i === 0 || i === 1)) continue;
     const row = document.createElement('label');
     row.className = 'moveCheck';
 
@@ -1927,11 +2125,49 @@ function renderAdvancements() {
   override.addEventListener('change', () => {
     state.houseRulesAdultMoveOverride = override.checked;
     saveStateToStorage();
+    renderAdvancements();
     renderActionSelector();
   });
   overrideRow.appendChild(override);
-  overrideRow.appendChild(Object.assign(document.createElement('span'), { textContent: 'Allow Adult Moves (house rule)' }));
+  overrideRow.appendChild(Object.assign(document.createElement('span'), { textContent: 'Allow all Adult Moves (house rule)' }));
   els.advancements.appendChild(overrideRow);
+
+  const slots = adultMoveSlots(state);
+  if (slots > 0 && !state.houseRulesAdultMoveOverride && gameData?.adult_moves) {
+    const picked = Array.isArray(state.unlockedAdultMoves) ? state.unlockedAdultMoves : [];
+    els.advancements.appendChild(makeHeader(`Chosen Adult Moves (${picked.length}/${slots})`));
+    for (const [moveId, move] of Object.entries(gameData.adult_moves)) {
+      const row = document.createElement('label');
+      row.className = 'moveCheck';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = picked.includes(moveId);
+      cb.disabled = !cb.checked && picked.length >= slots;
+      cb.addEventListener('change', () => {
+        const cur = Array.isArray(state.unlockedAdultMoves) ? [...state.unlockedAdultMoves] : [];
+        if (cb.checked && !cur.includes(moveId)) {
+          if (cur.length >= slots) {
+            cb.checked = false;
+            showToast(`You have unlocked ${slots} Adult Move${slots === 1 ? '' : 's'}.`);
+            return;
+          }
+          cur.push(moveId);
+        } else if (!cb.checked) {
+          const idx = cur.indexOf(moveId);
+          if (idx >= 0) cur.splice(idx, 1);
+        }
+        state.unlockedAdultMoves = cur;
+        saveStateToStorage();
+        renderAdvancements();
+        renderActionSelector();
+      });
+      const block = document.createElement('div');
+      block.appendChild(Object.assign(document.createElement('div'), { className: 'name', textContent: move.name }));
+      block.appendChild(Object.assign(document.createElement('div'), { className: 'desc', textContent: move.description || '' }));
+      row.append(cb, block);
+      els.advancements.appendChild(row);
+    }
+  }
 
   const pbId = state.playbook;
   const extra = state.advancementsExtraByPlaybook && typeof state.advancementsExtraByPlaybook === 'object'
@@ -1994,8 +2230,9 @@ function renderLabelLockAdvancement() {
     textContent: 'Complete this advancement: lock one Label, then add +1 to another Label.',
   }));
 
-  const availableToLock = LABEL_ORDER.filter((key) => !state.lockedLabels?.includes(key));
-  const availableForBonus = LABEL_ORDER.filter((key) => !state.lockedLabels?.includes(key) && Number(state.labels[key] || 0) < LABEL_MAX);
+  const labelsForCharacter = activeLabelOrder(state);
+  const availableToLock = labelsForCharacter.filter((key) => !state.lockedLabels?.includes(key));
+  const availableForBonus = labelsForCharacter.filter((key) => !state.lockedLabels?.includes(key) && Number(state.labels[key] || 0) < LABEL_MAX);
   const lockedSelect = document.createElement('select');
   const bonusSelect = document.createElement('select');
   for (const [select, keys] of [[lockedSelect, availableToLock], [bonusSelect, availableForBonus]]) {
@@ -2164,7 +2401,7 @@ function renderMomentOfTruthPanel() {
     const row = document.createElement('div');
     row.className = 'buttonRow';
     const select = document.createElement('select');
-    for (const key of LABEL_ORDER.filter((label) => !state.lockedLabels?.includes(label))) {
+    for (const key of activeLabelOrder(state).filter((label) => !state.lockedLabels?.includes(label))) {
       const option = document.createElement('option');
       option.value = key;
       option.textContent = LABEL_DISPLAY[key] || key;
@@ -2186,14 +2423,47 @@ function renderMomentOfTruthPanel() {
     row.appendChild(lockButton);
     els.momentOfTruthPanel.appendChild(row);
   }
+  renderPlayMomentBanner();
 }
 
 function renderEndSessionStep() {
   if (!els.endSessionStep) return;
   els.endSessionStep.replaceChildren();
-  const question = document.createElement('p');
-  question.textContent = END_OF_SESSION_QUESTIONS[endSessionStep];
-  els.endSessionStep.appendChild(question);
+
+  const intro = document.createElement('p');
+  intro.textContent = 'At the end of every session, choose ONE of the three options below:';
+  els.endSessionStep.appendChild(intro);
+
+  const selectedChoice = endSessionDraft.choice || 'closer';
+  const choices = [
+    { key: 'closer', label: END_OF_SESSION_QUESTIONS[0] },
+    { key: 'self_image', label: END_OF_SESSION_QUESTIONS[1] },
+    { key: 'away', label: END_OF_SESSION_QUESTIONS[2] },
+  ];
+
+  const choiceList = document.createElement('div');
+  choiceList.className = 'movesChecklist';
+  for (const item of choices) {
+    const row = document.createElement('label');
+    row.className = 'moveCheck';
+    const rb = document.createElement('input');
+    rb.type = 'radio';
+    rb.name = 'endSessionChoice';
+    rb.value = item.key;
+    rb.checked = selectedChoice === item.key;
+    rb.addEventListener('change', () => {
+      if (!rb.checked) return;
+      captureEndSessionDraft();
+      endSessionDraft.choice = item.key;
+      renderEndSessionStep();
+    });
+    const text = document.createElement('span');
+    text.className = 'name';
+    text.textContent = item.label;
+    row.append(rb, text);
+    choiceList.appendChild(row);
+  }
+  els.endSessionStep.appendChild(choiceList);
 
   const addInput = (key, labelText, multiline = false) => {
     const label = document.createElement('label');
@@ -2223,16 +2493,16 @@ function renderEndSessionStep() {
       option.textContent = text;
       select.appendChild(option);
     }
-    select.value = endSessionDraft[key] || options[0]?.[0] || '';
+    select.value = options.some(([v]) => v === endSessionDraft[key]) ? endSessionDraft[key] : (options[0]?.[0] || '');
     label.appendChild(caption);
     label.appendChild(select);
     els.endSessionStep.appendChild(label);
     return select;
   };
 
-  if (endSessionStep === 0) {
-    addInput('closerName', 'Teammate');
-    addInput('closerExplanation', 'Who made you feel welcome, and how?', true);
+  if (selectedChoice === 'closer') {
+    addInput('closerName', 'Teammate who made you feel welcome (receives Influence over you)');
+    addInput('closerExplanation', 'How did they make you feel welcome?', true);
     const reward = addSelect('closerReward', 'Then', [['potential', 'Mark Potential'], ['clear_condition', 'Clear a Condition']]);
     reward.addEventListener('change', () => {
       captureEndSessionDraft();
@@ -2243,17 +2513,33 @@ function renderEndSessionStep() {
       if (marked.length) addSelect('conditionToClear', 'Condition to clear', marked.map(([key]) => [key, gameData?.system?.conditions?.[key]?.name || key]));
       else els.endSessionStep.appendChild(Object.assign(document.createElement('div'), { className: 'hint', textContent: 'No marked Conditions to clear; choose Mark Potential instead.' }));
     }
-  } else if (endSessionStep === 1) {
-    addInput('selfImageExplanation', 'How do you see yourself now?', true);
-    addSelect('labelUp', 'Shift up', LABEL_ORDER.map((key) => [key, LABEL_DISPLAY[key] || key]));
-    addSelect('labelDown', 'Shift down', LABEL_ORDER.map((key) => [key, LABEL_DISPLAY[key] || key]));
+  } else if (selectedChoice === 'self_image') {
+    addInput('selfImageExplanation', 'How do you see yourself now, and why?', true);
+    const unlockedLabels = activeLabelOrder(state).filter((key) => !state.lockedLabels?.includes(key));
+    const opts = unlockedLabels.map((key) => [key, LABEL_DISPLAY[key] || key]);
+    if (opts.length < 2) {
+      els.endSessionStep.appendChild(Object.assign(document.createElement('div'), { className: 'hint', textContent: 'At least two unlocked Labels are required to shift.' }));
+    } else {
+      if (!endSessionDraft.labelUp) endSessionDraft.labelUp = opts[0][0];
+      if (!endSessionDraft.labelDown || endSessionDraft.labelDown === endSessionDraft.labelUp) endSessionDraft.labelDown = opts[1][0];
+      addSelect('labelUp', 'Shift up', opts);
+      addSelect('labelDown', 'Shift down', opts);
+    }
   } else {
-    addInput('awayExplanation', 'Why do you feel detached?', true);
-    addInput('awayName', 'Teammate');
-    addSelect('awayOutcome', 'Then', [['take_influence', 'Take Influence over them'], ['lose_influence', 'Lose their Influence over you']]);
+    addInput('awayExplanation', 'Why do you feel detached from the team?', true);
+    const overMe = Array.isArray(state.influenceOverMe) ? state.influenceOverMe : [];
+    if (overMe.length) {
+      addSelect('awayTargetId', 'Take Influence over you away from', [
+        ...overMe.map((entry) => [entry.id, entry.name || '(unnamed)']),
+        ['__custom__', 'Someone else (enter name below)'],
+      ]);
+    }
+    if (!overMe.length || endSessionDraft.awayTargetId === '__custom__') {
+      addInput('awayName', 'Character losing Influence over you');
+    }
   }
 
-  if (els.endSessionNext) els.endSessionNext.textContent = endSessionStep === 2 ? 'Finish' : 'Continue';
+  if (els.endSessionNext) els.endSessionNext.textContent = 'Apply End of Session';
 }
 
 function captureEndSessionDraft() {
@@ -2263,65 +2549,83 @@ function captureEndSessionDraft() {
 }
 
 async function applyEndSessionDraft() {
-  const closerName = (endSessionDraft.closerName || '').trim();
-  const awayName = (endSessionDraft.awayName || '').trim();
-  if (!closerName || !awayName) {
-    showToast('Add a teammate for the closer and growing-away questions.');
-    return false;
-  }
-  if (endSessionDraft.closerReward === 'clear_condition'
-    && (!endSessionDraft.conditionToClear || !state.conditions[endSessionDraft.conditionToClear])) {
-    showToast('Choose a marked Condition to clear, or go back and mark Potential.');
-    return false;
-  }
-  if (endSessionDraft.labelUp === endSessionDraft.labelDown) {
-    showToast('Choose different Labels to shift up and down.');
-    return false;
-  }
+  const choice = endSessionDraft.choice || 'closer';
+  let summary = '';
 
-  const shifted = await shiftLabel(endSessionDraft.labelUp, endSessionDraft.labelDown);
-  if (!shifted) return false;
-
-  const closerEntry = { id: makeInfluenceId(), name: closerName, notes: endSessionDraft.closerExplanation || '', isAdult: false };
-  state.influenceOverMe = [...(state.influenceOverMe || []), closerEntry];
-  if (endSessionDraft.closerReward === 'potential') {
-    markPotential();
-  } else if (endSessionDraft.conditionToClear && state.conditions[endSessionDraft.conditionToClear]) {
-    state.conditions[endSessionDraft.conditionToClear] = false;
-  }
-
-  if (endSessionDraft.awayOutcome === 'take_influence') {
-    state.influenceIHave = [...(state.influenceIHave || []), { id: makeInfluenceId(), name: awayName, notes: endSessionDraft.awayExplanation || '' }];
+  if (choice === 'closer') {
+    const closerName = (endSessionDraft.closerName || '').trim();
+    if (!closerName) {
+      showToast('Enter the teammate who made you feel welcome.');
+      return false;
+    }
+    if (endSessionDraft.closerReward === 'clear_condition'
+      && (!endSessionDraft.conditionToClear || !state.conditions[endSessionDraft.conditionToClear])) {
+      showToast('Choose a marked Condition to clear, or choose Mark Potential.');
+      return false;
+    }
+    const alreadyHas = (state.influenceOverMe || []).some((e) => e.name.toLowerCase() === closerName.toLowerCase());
+    if (!alreadyHas) {
+      const closerEntry = { id: makeInfluenceId(), name: closerName, notes: endSessionDraft.closerExplanation || '', isAdult: false };
+      state.influenceOverMe = [...(state.influenceOverMe || []), closerEntry];
+    }
+    if (endSessionDraft.closerReward === 'clear_condition' && endSessionDraft.conditionToClear && state.conditions[endSessionDraft.conditionToClear]) {
+      state.conditions[endSessionDraft.conditionToClear] = false;
+    } else {
+      markPotential();
+    }
+    const reward = endSessionDraft.closerReward === 'clear_condition'
+      ? `cleared ${endSessionDraft.conditionToClear}`
+      : 'marked Potential';
+    summary = `End of Session: grew closer to ${closerName} (gave Influence, ${reward}).`;
+  } else if (choice === 'self_image') {
+    if (!endSessionDraft.labelUp || !endSessionDraft.labelDown || endSessionDraft.labelUp === endSessionDraft.labelDown) {
+      showToast('Choose two different Labels to shift up and down.');
+      return false;
+    }
+    const shifted = await shiftLabel(endSessionDraft.labelUp, endSessionDraft.labelDown);
+    if (!shifted) return false;
+    summary = `End of Session: grew into own image (shifted ${endSessionDraft.labelUp} up, ${endSessionDraft.labelDown} down).`;
   } else {
-    state.influenceOverMe = (state.influenceOverMe || []).filter((entry) => entry.name.toLowerCase() !== awayName.toLowerCase());
+    const overMe = Array.isArray(state.influenceOverMe) ? state.influenceOverMe : [];
+    let removedName = (endSessionDraft.awayName || '').trim();
+    if (endSessionDraft.awayTargetId && endSessionDraft.awayTargetId !== '__custom__') {
+      const found = overMe.find((entry) => entry.id === endSessionDraft.awayTargetId);
+      if (found) {
+        removedName = found.name || removedName;
+        state.influenceOverMe = overMe.filter((entry) => entry.id !== found.id);
+      }
+    } else if (removedName) {
+      state.influenceOverMe = overMe.filter((entry) => entry.name.toLowerCase() !== removedName.toLowerCase());
+    }
+    if (!removedName) {
+      showToast('Choose or enter the character losing Influence over you.');
+      return false;
+    }
+    summary = `End of Session: grew away from the team (removed ${removedName}'s Influence over you).`;
   }
 
   state.endOfSession = {
     completedAt: new Date().toISOString(),
-    closerExplanation: endSessionDraft.closerExplanation || '',
-    selfImageExplanation: endSessionDraft.selfImageExplanation || '',
-    awayExplanation: endSessionDraft.awayExplanation || '',
+    closerExplanation: choice === 'closer' ? (endSessionDraft.closerExplanation || '') : (state.endOfSession?.closerExplanation || ''),
+    selfImageExplanation: choice === 'self_image' ? (endSessionDraft.selfImageExplanation || '') : (state.endOfSession?.selfImageExplanation || ''),
+    awayExplanation: choice === 'away' ? (endSessionDraft.awayExplanation || '') : (state.endOfSession?.awayExplanation || ''),
   };
   saveStateToStorage();
   renderInfluenceLists();
   renderConditions();
   renderPotentialTrack();
+  renderPlayTeamMoves();
+  renderPlayMomentBanner();
   renderAdvancements();
-  if (inSession()) {
-    const reward = endSessionDraft.closerReward === 'potential' ? 'marked Potential' : `cleared ${endSessionDraft.conditionToClear}`;
-    const away = endSessionDraft.awayOutcome === 'take_influence' ? `took Influence over ${awayName}` : `removed ${awayName}'s Influence`;
-    const summary = `End of Session: grew closer to ${closerName}, ${reward}; shifted ${endSessionDraft.labelUp} up and ${endSessionDraft.labelDown} down; ${away}.`;
-    void broadcastCharacterUpdate(summary, state.heroName || getDisplayName() || state.characterName)
-      .catch((error) => showToast(`Could not share End of Session summary: ${error?.message || 'unknown error'}`));
-  }
+  renderPreRoll();
   els.endSessionDialog?.close();
-  showToast('End of Session changes applied.');
+  showToast('End of Session applied.');
   return true;
 }
 
 function openEndSessionWizard() {
   endSessionStep = 0;
-  endSessionDraft = {};
+  endSessionDraft = { choice: 'closer', closerReward: 'potential' };
   renderEndSessionStep();
   els.endSessionDialog?.showModal();
 }
@@ -2339,13 +2643,69 @@ function renderPlaybookEdgeArea() {
   ensurePlaybookDataDefaults(state);
 
   const wrap = document.createElement('div');
+  const sheet = PLAYBOOK_SHEETS[state.playbook];
+  if (sheet) {
+    const header = document.createElement('div');
+    header.className = 'playbookSheetHeader';
+    const title = document.createElement('h3');
+    title.textContent = sheet.title;
+    const hint = document.createElement('p');
+    hint.className = 'muted';
+    hint.textContent = sheet.focus;
+    header.append(title, hint);
+    wrap.appendChild(header);
+    const custom = document.createElement('div');
+    custom.className = 'playbookSheetFields';
+    for (const [key, label, fieldType] of sheet.fields) {
+      const row = document.createElement('label');
+      row.className = 'field';
+      const caption = document.createElement('span');
+      caption.textContent = label;
+      let input;
+      if (fieldType === 'label') {
+        input = document.createElement('select');
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = '(choose a Label)';
+        input.appendChild(emptyOpt);
+        for (const labelKey of ['danger', 'freak', 'savior', 'superior', 'mundane']) {
+          const opt = document.createElement('option');
+          opt.value = labelKey;
+          opt.textContent = LABEL_DISPLAY[labelKey] || labelKey;
+          input.appendChild(opt);
+        }
+        const rawVal = String(state.playbookFields?.[state.playbook]?.[key] || '').trim().toLowerCase();
+        input.value = ['danger', 'freak', 'savior', 'superior', 'mundane'].includes(rawVal) ? rawVal : '';
+        input.addEventListener('change', () => {
+          if (!state.playbookFields) state.playbookFields = {};
+          if (!state.playbookFields[state.playbook]) state.playbookFields[state.playbook] = {};
+          state.playbookFields[state.playbook][key] = input.value;
+          saveStateToStorage();
+          renderPreRoll();
+        });
+      } else {
+        input = document.createElement('textarea');
+        input.rows = 2;
+        input.value = state.playbookFields?.[state.playbook]?.[key] || '';
+        const updateField = (immediate) => {
+          if (!state.playbookFields) state.playbookFields = {};
+          if (!state.playbookFields[state.playbook]) state.playbookFields[state.playbook] = {};
+          state.playbookFields[state.playbook][key] = input.value;
+          if (immediate) saveStateToStorage();
+          else scheduleAutosave();
+        };
+        input.addEventListener('input', () => updateField(false));
+        input.addEventListener('change', () => updateField(true));
+      }
+      row.append(caption, input);
+      custom.appendChild(row);
+    }
+    wrap.appendChild(custom);
+  }
 
   const addHeading = (text) => {
     const h = document.createElement('div');
-    h.style.marginTop = '10px';
-    h.style.fontWeight = '800';
-    h.style.fontSize = '12px';
-    h.style.color = '#d8deea';
+    h.className = 'playbookTrackerHeading';
     h.textContent = text;
     wrap.appendChild(h);
   };
@@ -2369,6 +2729,9 @@ function renderPlaybookEdgeArea() {
     const input = document.createElement('input');
     input.type = 'text';
     input.value = (value ?? '').toString();
+    input.addEventListener('input', () => {
+      onChange(input.value);
+    });
     input.addEventListener('change', () => onChange(input.value));
 
     row.appendChild(s);
@@ -2653,6 +3016,12 @@ function renderPlaybookEdgeArea() {
       nameInput.type = 'text';
       nameInput.placeholder = 'Villain / contact name';
       nameInput.value = (item.villain ?? '').toString();
+      nameInput.addEventListener('input', () => {
+        const next = [...arr];
+        next[i] = { ...next[i], villain: nameInput.value };
+        arr[i] = next[i];
+        scheduleAutosave();
+      });
       nameInput.addEventListener('change', () => {
         const next = [...arr];
         next[i] = { ...next[i], villain: nameInput.value };
@@ -2762,6 +3131,43 @@ function renderPlaybookEdgeArea() {
       saveStateToStorage();
     });
 
+    addSelect('Other half’s playbook', [
+      { value: '', label: 'Choose a playbook' },
+      ...JOINED_PARTNER_PLAYBOOKS.map((id) => ({ value: id, label: gameData.playbooks[id]?.name || id })),
+    ], state.joined.partnerPlaybook, (value) => {
+      if (state.joined.partnerPlaybook !== value) {
+        state.joined.partnerPlaybook = value;
+        state.joined.partnerMoves = [];
+        saveStateToStorage();
+        renderPlaybookEdgeArea();
+        renderActionSelector();
+      }
+    });
+    if (JOINED_PARTNER_PLAYBOOKS.includes(state.joined.partnerPlaybook)) {
+      addHint('Choose two moves: one your other half has and one they do not. The table confirms which is shared.');
+      const choices = state.joined.partnerMoves;
+      for (const move of gameData.playbooks[state.joined.partnerPlaybook]?.playbook_moves || []) {
+        const row = document.createElement('label');
+        row.className = 'moveCheck';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = choices.includes(move.id);
+        input.disabled = !input.checked && choices.length >= 2;
+        input.addEventListener('change', () => {
+          const next = state.joined.partnerMoves || [];
+          if (input.checked && next.length >= 2) { input.checked = false; return; }
+          state.joined.partnerMoves = input.checked ? [...next, move.id] : next.filter((id) => id !== move.id);
+          saveStateToStorage();
+          renderPlaybookEdgeArea();
+          renderActionSelector();
+        });
+        const name = document.createElement('span');
+        name.textContent = move.name;
+        row.append(input, name);
+        wrap.appendChild(row);
+      }
+    }
+
     addSelect(
       'Influence (trust)',
       [
@@ -2814,7 +3220,20 @@ function renderPlaybookEdgeArea() {
       }
     });
 
+    const manualCopyBtn = document.createElement('button');
+    manualCopyBtn.className = 'btn secondary';
+    manualCopyBtn.type = 'button';
+    manualCopyBtn.textContent = 'Confirm Manual Partner Labels';
+    manualCopyBtn.addEventListener('click', () => {
+      state.joined.copiedPartner = true;
+      state.joined.shifted = false;
+      saveStateToStorage();
+      renderPlaybookEdgeArea();
+      showToast('Partner Labels confirmed. Now shift one Label up and one down.');
+    });
+
     importRow.appendChild(btn);
+    importRow.appendChild(manualCopyBtn);
     importRow.appendChild(file);
     wrap.appendChild(importRow);
 
@@ -3016,15 +3435,25 @@ function renderPlaybookEdgeArea() {
         showToast('No conditions are currently marked.');
         return;
       }
-      const names = marked.map(([k]) => (gameData?.system?.conditions?.[k]?.name ?? k));
-      const picked = window.prompt(`Clear which condition?\n\n${names.join('\n')}`, names[0]);
-      if (!picked) return;
-      const entry = marked.find(([k]) => (gameData?.system?.conditions?.[k]?.name ?? k) === picked) || marked.find(([k]) => k === picked);
-      if (!entry) return;
-      state.conditions[entry[0]] = false;
-      saveStateToStorage();
-      renderConditions();
-      renderPreRoll();
+      if (!els.conditionMarkDialog || !els.conditionMarkOptions) return;
+      els.conditionMarkMessage.textContent = 'Drive fulfilled — choose a marked Condition to clear:';
+      els.conditionMarkOptions.replaceChildren();
+      for (const [key] of marked) {
+        const button = document.createElement('button');
+        button.className = 'btn primary';
+        button.type = 'button';
+        button.textContent = gameData?.system?.conditions?.[key]?.name || key;
+        button.addEventListener('click', () => {
+          state.conditions[key] = false;
+          saveStateToStorage();
+          renderConditions();
+          renderPreRoll();
+          showToast(`Cleared ${gameData?.system?.conditions?.[key]?.name || key}.`);
+          finishConditionMark(true);
+        });
+        els.conditionMarkOptions.appendChild(button);
+      }
+      els.conditionMarkDialog.showModal();
     };
 
     const strikeDrive = (id) => {
@@ -3037,9 +3466,10 @@ function renderPlaybookEdgeArea() {
       if (state.beacon.strikeReward === 'clear_condition') {
         maybeClearCondition();
       } else if (state.beacon.strikeReward === 'potential') {
-        showToast('Drive struck out. Reminder: mark potential.');
+        const res = markPotential();
+        showToast(res.didMark ? 'Drive struck out — marked Potential!' : 'Drive struck out — Potential track is already full.');
       } else {
-        showToast('Drive struck out. Reminder: take Influence over someone involved.');
+        showToast('Drive struck out. Add Influence over someone involved in Story & Influence.');
       }
 
       if ((state.beacon.struckDriveIds || []).length >= total) {
@@ -3066,7 +3496,7 @@ function renderPlaybookEdgeArea() {
         btn.className = 'btn secondary driveStrike';
         btn.type = 'button';
         btn.textContent = 'Strike';
-        btn.addEventListener('click', () => strikeDrive(id));
+        btn.addEventListener('click', () => strikeBeaconDriveById(id));
 
         row.appendChild(text);
         row.appendChild(btn);
@@ -3316,6 +3746,9 @@ function renderPlaybookEdgeArea() {
       cb.addEventListener('change', () => {
         state.doomed.doomTrack[i] = cb.checked;
         saveStateToStorage();
+        if (state.doomed.doomTrack.every(Boolean)) {
+          showToast('Doom Track is full! Clear the track and unlock a new Doomsign.');
+        }
       });
 
       const t = document.createElement('span');
@@ -3343,6 +3776,7 @@ function renderPlaybookEdgeArea() {
     addHeading('Doomsigns');
 
     const selectedDoomsigns = getSelectedDoomsignCount();
+    const isCreating = document.body.dataset.view === 'create';
 
     const doomsignsList = document.createElement('div');
     doomsignsList.className = 'movesChecklist';
@@ -3355,9 +3789,9 @@ function renderPlaybookEdgeArea() {
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = Boolean(state.doomed.doomsigns?.[sign.key]);
-      cb.disabled = !cb.checked && selectedDoomsigns >= 1;
+      cb.disabled = isCreating && !cb.checked && selectedDoomsigns >= 1;
       cb.addEventListener('change', () => {
-        if (cb.checked && getSelectedDoomsignCount() >= 1) {
+        if (isCreating && cb.checked && getSelectedDoomsignCount() >= 1) {
           cb.checked = false;
           showToast('Choose exactly one Doomsign at character creation.');
           return;
@@ -3387,7 +3821,9 @@ function renderPlaybookEdgeArea() {
     const doomsignStatus = document.createElement('div');
     doomsignStatus.className = 'muted';
     doomsignStatus.style.marginTop = '8px';
-    doomsignStatus.textContent = `${selectedDoomsigns}/1 Doomsigns selected.`;
+    doomsignStatus.textContent = isCreating
+      ? `${selectedDoomsigns}/1 starting Doomsign selected.`
+      : `${selectedDoomsigns}/${DOOMED_DOOMSIGNS.length} Doomsigns unlocked.`;
     wrap.appendChild(doomsignStatus);
 
     renderStringListEditor(
@@ -3653,6 +4089,8 @@ function renderPlaybookEdgeArea() {
         }
         state.innocent.pathReplacements = cur;
         saveStateToStorage();
+        renderActionSelector();
+        renderPreRoll();
       });
 
       const block = document.createElement('div');
@@ -3952,11 +4390,29 @@ function renderPlaybookEdgeArea() {
     burnRow.appendChild(dec);
     burnRow.appendChild(burnInput);
     burnRow.appendChild(inc);
+
+    const endSceneBtn = document.createElement('button');
+    endSceneBtn.className = 'btn secondary';
+    endSceneBtn.type = 'button';
+    endSceneBtn.textContent = 'End Scene (Clear Burn)';
+    endSceneBtn.addEventListener('click', () => {
+      syncBurn(0);
+      showToast('End of scene — Burn cleared.');
+    });
+    burnRow.appendChild(endSceneBtn);
+
+    const chargePill = document.createElement('span');
+    const condCount = getMarkedConditionCount(state.conditions);
+    chargePill.className = 'spotlightPill warn';
+    chargePill.textContent = `Charge Up: 2d6 +${condCount}`;
+    chargePill.title = 'Roll 2d6 + marked Conditions to charge your Burn (10+: hold 3; 7–9: hold 3 & mark a Condition; 6-: hold 2 & GM marks a Condition)';
+    burnRow.appendChild(chargePill);
     wrap.appendChild(burnRow);
 
-    // Fixed flares list (choose 4)
+    // Fixed flares list (choose 4 at creation; unlock more during play via advancement)
     addHeading('Flares');
-    addHint('Choose four flares to check.');
+    const isCreatingNova = document.body.dataset.view === 'create';
+    addHint(isCreatingNova ? 'Choose four flares at character creation.' : 'Manage your selected flares (you start with 4 and can unlock more via advancement).');
 
     const selectedCount = (state.nova.flares || []).filter((x) => Boolean(x?.checked)).length;
     const byId = new Map((state.nova.flares || []).map((x, idx) => [x?.id, idx]));
@@ -3975,14 +4431,14 @@ function renderPlaybookEdgeArea() {
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = Boolean(item.checked);
-      cb.disabled = !cb.checked && selectedCount >= 4;
+      cb.disabled = isCreatingNova && !cb.checked && selectedCount >= 4;
 
       cb.addEventListener('change', () => {
         const next = [...state.nova.flares];
         const nowSelected = next.filter((x) => Boolean(x?.checked)).length;
-        if (cb.checked && nowSelected >= 4) {
+        if (isCreatingNova && cb.checked && nowSelected >= 4) {
           cb.checked = false;
-          showToast('Choose up to four flares.');
+          showToast('Choose four flares at character creation.');
           return;
         }
 
@@ -3993,6 +4449,7 @@ function renderPlaybookEdgeArea() {
         state.nova.flares = next;
         saveStateToStorage();
         renderPlaybookEdgeArea();
+        renderPreRoll();
       });
 
       const block = document.createElement('div');
@@ -4208,6 +4665,12 @@ function renderPlaybookEdgeArea() {
       npc.type = 'text';
       npc.placeholder = 'NPC name';
       npc.value = (item?.npcName ?? '').toString();
+      npc.addEventListener('input', () => {
+        const next = [...state.scion.respectTracks];
+        next[i] = { ...next[i], npcName: npc.value };
+        state.scion.respectTracks = next;
+        scheduleAutosave();
+      });
       npc.addEventListener('change', () => {
         const next = [...state.scion.respectTracks];
         next[i] = { ...next[i], npcName: npc.value };
@@ -4413,6 +4876,134 @@ function renderPlaybookEdgeArea() {
 
   els.playbookEdgeArea.replaceChildren();
   els.playbookEdgeArea.appendChild(wrap);
+  renderPlaybookSheetMoves();
+  doRenderPlaybookSpotlight();
+  if (document.body.dataset.view === 'create') {
+    renderCreationChecklist({
+      container: els.creationChecklist,
+      items: getCreationChecklistItems(),
+      onJumpStep: (step) => setCreateStep(step),
+    });
+  }
+}
+
+function strikeBeaconDriveById(id) {
+  const active = Array.isArray(state.beacon?.activeDriveIds) ? state.beacon.activeDriveIds : [];
+  if (!active.includes(id)) return;
+  const struck = new Set(Array.isArray(state.beacon?.struckDriveIds) ? state.beacon.struckDriveIds : []);
+  state.beacon.activeDriveIds = active.filter((x) => x !== id);
+  if (!struck.has(id)) state.beacon.struckDriveIds = [...(state.beacon.struckDriveIds || []), id];
+  saveStateToStorage();
+  renderPlaybookEdgeArea();
+
+  if (state.beacon.strikeReward === 'clear_condition') {
+    const marked = Object.entries(state.conditions || {}).filter(([, v]) => Boolean(v));
+    if (marked.length === 0) {
+      showToast('Drive struck out — no Conditions are currently marked.');
+    } else if (els.conditionMarkDialog && els.conditionMarkOptions) {
+      els.conditionMarkMessage.textContent = 'Drive fulfilled — choose a marked Condition to clear:';
+      els.conditionMarkOptions.replaceChildren();
+      for (const [key] of marked) {
+        const button = document.createElement('button');
+        button.className = 'btn primary';
+        button.type = 'button';
+        button.textContent = gameData?.system?.conditions?.[key]?.name || key;
+        button.addEventListener('click', () => {
+          state.conditions[key] = false;
+          saveStateToStorage();
+          renderConditions();
+          renderPreRoll();
+          showToast(`Cleared ${gameData?.system?.conditions?.[key]?.name || key}.`);
+          finishConditionMark(true);
+        });
+        els.conditionMarkOptions.appendChild(button);
+      }
+      els.conditionMarkDialog.showModal();
+    }
+  } else if (state.beacon.strikeReward === 'potential') {
+    const res = markPotential();
+    showToast(res.didMark ? 'Drive struck out — marked Potential!' : 'Drive struck out — Potential track is already full.');
+  } else {
+    showToast('Drive struck out. Add Influence over someone involved in Story & Influence.');
+  }
+
+  if ((state.beacon.struckDriveIds || []).length >= BEACON_DRIVES.length) {
+    showToast('All Beacon drives are struck out. Change playbooks, retire from the life, or become a paragon of the city.');
+  }
+}
+
+function doRenderPlaybookSpotlight() {
+  if (!els.playbookSpotlight || !gameData) return;
+  renderPlaybookSpotlight({
+    container: els.playbookSpotlight,
+    state,
+    gameData,
+    onSave: saveStateToStorage,
+    onRefresh: () => {
+      renderPlaybookEdgeArea();
+      renderConditions();
+      renderLabels();
+      renderPreRoll();
+    },
+    onOpenPlaybookTab: () => {
+      const btn = document.querySelector('button[data-sheet-tab="playbook"]');
+      btn?.click();
+    },
+    onMarkPotential: markPotential,
+    onStrikeBeaconDrive: strikeBeaconDriveById,
+    onToast: showToast,
+  });
+}
+
+function renderPlaybookSheetMoves() {
+  const container = document.getElementById('playbookSheetMoves');
+  if (!container) return;
+  container.replaceChildren();
+  const moves = [...(gameData?.playbooks?.[state.playbook]?.playbook_moves || []), ...joinedPartnerMoves(state, gameData)];
+  if (!moves.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted';
+    empty.textContent = 'This playbook uses its tracker rather than a standard move list.';
+    container.appendChild(empty);
+    return;
+  }
+  const signed = (n) => `${n >= 0 ? '+' : ''}${n}`;
+  const selected = new Set([...(state.selectedMoves || []), ...joinedPartnerMoves(state, gameData).map((move) => move.id)]);
+  for (const move of moves) {
+    const row = document.createElement('div');
+    row.className = 'sheetMoveRow';
+    const name = document.createElement('strong');
+    name.textContent = move.name;
+    const status = document.createElement('span');
+    status.className = 'muted';
+    const roll = move.type === 'roll';
+    status.textContent = `${selected.has(move.id) ? 'Selected' : 'Not selected'} · ${roll ? `2d6 + ${LABEL_DISPLAY[move.label] || move.label || 'no Label'}` : 'Passive / Manual'}`;
+    row.append(name, status);
+    if (move.description) {
+      const desc = document.createElement('div');
+      desc.className = 'desc sheetMoveDesc';
+      desc.textContent = move.description;
+      row.appendChild(desc);
+    }
+    if (roll && selected.has(move.id)) {
+      const rollCtx = getRollContext(move.id);
+      if (rollCtx) {
+        const box = document.createElement('div');
+        const hasPenalty = rollCtx.penaltyInfo.total < 0;
+        const tone = hasPenalty ? 'penalized' : (rollCtx.totalModifier > 0 ? 'pos' : (rollCtx.totalModifier < 0 ? 'neg' : 'zero'));
+        box.className = `moveModifierBox compact ${tone}`;
+        const die = document.createElement('span');
+        die.className = 'moveModDie';
+        die.textContent = '2d6';
+        const val = document.createElement('strong');
+        val.className = 'moveModValue';
+        val.textContent = signed(rollCtx.totalModifier);
+        box.append(die, val);
+        row.appendChild(box);
+      }
+    }
+    container.appendChild(row);
+  }
 }
 
 function renderPlaybookMovesChecklist() {
@@ -4467,25 +5058,8 @@ function renderPlaybookMovesChecklist() {
 
       applyPlaybookMoveSelectionPolicy();
       saveStateToStorage();
-      if (els.teamSpendPlus2Row) {
-        const hasTroublemaker = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('troublemaker');
-        const hasWontLetYouDown = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('wont_let_you_down');
-        const showPlus2 = hasTroublemaker || hasWontLetYouDown;
-
-        els.teamSpendPlus2Row.hidden = !showPlus2;
-
-        const span = els.teamSpendPlus2Row.querySelector('span');
-        if (span) {
-          if (hasTroublemaker) span.textContent = 'Troublemaker (+2 for 1 Team)';
-          else if (hasWontLetYouDown) span.textContent = "Won't let you down (+2 for 2 Team)";
-          else span.textContent = 'Spend Team (+2)';
-        }
-
-        if (!showPlus2 && els.teamSpendPlus2) els.teamSpendPlus2.checked = false;
-      }
       renderPlaybookEdgeArea();
       renderPlaybookMovesChecklist();
-      renderActionSelector();
       renderPreRoll();
     });
 
@@ -4526,255 +5100,22 @@ function renderPlaybookMovesChecklist() {
   els.playbookMoves.appendChild(status);
 }
 
-function getSelectedActionId() {
-  return els.actionSelector.value || '';
-}
-
 function renderOverrideAreaForCurrentAction() {
   renderPreRoll();
 }
 
-function getPlaybookRollMovesSelected() {
-  const pb = gameData?.playbooks?.[state.playbook];
-  if (!pb) return [];
-  const moves = pb.playbook_moves || [];
-  const currentMoves = moves
-    .filter((m) => state.selectedMoves.includes(m.id))
-    .filter((m) => m.type === 'roll');
-  const extraMoves = (state.otherPlaybookMoves || [])
-    .slice(0, extraOtherPlaybookMoveSlots(state))
-    .map((entry) => {
-      const move = gameData?.playbooks?.[entry.playbookId]?.playbook_moves?.find((item) => item.id === entry.moveId);
-      return move ? { ...move, id: `other::${entry.playbookId}::${entry.moveId}` } : null;
-    })
-    .filter((move) => move?.type === 'roll');
-  return [...currentMoves, ...extraMoves];
+function getUnlockedAdultMoveEntries() {
+  if (!gameData?.adult_moves || !hasAdultMoveAccess(state)) return [];
+  const all = Object.entries(gameData.adult_moves);
+  if (state.houseRulesAdultMoveOverride) return all;
+  const slots = adultMoveSlots(state);
+  const picked = Array.isArray(state.unlockedAdultMoves) ? state.unlockedAdultMoves.slice(0, slots) : [];
+  if (!picked.length) return all;
+  return all.filter(([id]) => picked.includes(id));
 }
 
 function renderActionSelector() {
-  els.actionSelector.replaceChildren();
-  if (!gameData) return;
-
-  const addGroup = (label, items) => {
-    const og = document.createElement('optgroup');
-    og.label = label;
-    for (const item of items) {
-      const o = document.createElement('option');
-      o.value = item.id;
-      o.textContent = item.name;
-      og.appendChild(o);
-    }
-    els.actionSelector.appendChild(og);
-  };
-
-  const basics = Object.entries(gameData.basic_moves || {}).map(([id, m]) => ({ id, name: m.name }));
-  const adultMoveAccess = hasAdultMoveAccess(state);
-  const adults = adultMoveAccess
-    ? Object.entries(gameData.adult_moves || {}).map(([id, m]) => ({ id, name: m.name }))
-    : [];
-  const playbookRolls = getPlaybookRollMovesSelected().map((m) => ({ id: m.id, name: m.name }));
-  const specials = Object.values(SPECIAL_MOVES).map((m) => ({ id: m.id, name: m.name }));
-
-  addGroup('Basic Moves', basics);
-  addGroup('Playbook Moves', playbookRolls.length ? playbookRolls : [{ id: '', name: '(none selected)' }]);
-  addGroup('Adult Moves', adults.length ? adults : [{ id: '', name: '(Unlock via an Adult Move advancement)' }]);
-  addGroup('Special Moves', specials);
-
-  // If selection invalid, default to first basic move.
-  const chosen = getSelectedActionId();
-  const allIds = new Set([...basics, ...playbookRolls, ...adults, ...specials].map((x) => x.id));
-  if (!chosen || !allIds.has(chosen)) {
-    els.actionSelector.value = basics[0]?.id ?? '';
-  }
-}
-
-function renderOverrideArea(move) {
-  if (!move) {
-    els.overrideArea.hidden = true;
-    els.overrideArea.replaceChildren();
-    return;
-  }
-
-  if (move.id === 'take_a_powerful_blow') {
-    els.overrideArea.hidden = true;
-    els.overrideArea.replaceChildren();
-    return;
-  }
-
-  if (move.id === 'reject_influence') {
-    els.overrideArea.hidden = false;
-    els.overrideArea.replaceChildren();
-    const title = document.createElement('div');
-    title.className = 'title';
-    title.textContent = 'Who is exerting Influence over you?';
-    const select = document.createElement('select');
-    const customOption = document.createElement('option');
-    customOption.value = '__custom__';
-    customOption.textContent = 'Enter someone else';
-    select.appendChild(customOption);
-    for (const entry of state.influenceOverMe || []) {
-      const option = document.createElement('option');
-      option.value = entry.id;
-      option.textContent = `${entry.name}${entry.isAdult ? ' (adult)' : ''}`;
-      select.appendChild(option);
-    }
-    const preferred = (state.influenceOverMe || []).some((entry) => entry.id === state.rejectInfluenceTargetId)
-      ? state.rejectInfluenceTargetId
-      : '__custom__';
-    select.value = preferred;
-    const quickName = document.createElement('input');
-    quickName.type = 'text';
-    quickName.placeholder = 'Name';
-    quickName.value = state.rejectInfluenceTargetName || '';
-    quickName.hidden = select.value !== '__custom__';
-    select.addEventListener('change', () => {
-      state.rejectInfluenceTargetId = select.value === '__custom__' ? '' : select.value;
-      quickName.hidden = select.value !== '__custom__';
-      saveStateToStorage();
-    });
-    quickName.addEventListener('change', () => {
-      state.rejectInfluenceTargetName = quickName.value.trim();
-      if (state.rejectInfluenceTargetName) {
-        const existing = (state.influenceOverMe || []).find((entry) => entry.name.toLowerCase() === state.rejectInfluenceTargetName.toLowerCase());
-        if (existing) {
-          state.rejectInfluenceTargetId = existing.id;
-        } else {
-          const entry = { id: makeInfluenceId(), name: state.rejectInfluenceTargetName, notes: '', isAdult: false };
-          state.influenceOverMe = [...(state.influenceOverMe || []), entry];
-          state.rejectInfluenceTargetId = entry.id;
-        }
-      saveStateToStorage();
-        renderInfluenceLists();
-        renderPreRoll();
-      }
-    });
-    els.overrideArea.appendChild(title);
-    els.overrideArea.appendChild(select);
-    els.overrideArea.appendChild(quickName);
-    return;
-  }
-
-  const base = (move.category === 'playbook' && move.type === 'roll')
-    ? (move.label || 'none')
-    : (move.label || 'none');
-
-  const overrides = BASIC_MOVE_LABEL_OVERRIDES.filter((o) => o.basicMoveId === move.id && state.selectedMoves.includes(o.modifierMoveId));
-
-  const bullRoles = Array.isArray(state.bull?.roles) ? state.bull.roles : [];
-  const bullHasHeartContext = state.playbook === 'the_bull' && ['defend_someone', 'comfort_or_support', 'pierce_the_mask', 'provoke_someone'].includes(move.id);
-  const bullHeartTarget = state.playbook === 'the_bull' && Boolean(state.bull?.heartTarget);
-
-  const bullDefenderRole = bullHeartTarget && bullRoles.includes('Defender') && move.id === 'defend_someone';
-  const bullEnablerRole = bullHeartTarget && bullRoles.includes('Enabler') && move.id === 'provoke_someone';
-
-  const bullChoices = (bullDefenderRole || bullEnablerRole) ? [base, 'danger'] : [];
-
-  const baseChoices = overrides.length
-    ? Array.from(new Set(overrides.flatMap((o) => o.choices)))
-    : (bullChoices.length ? Array.from(new Set(bullChoices.filter((x) => x && x !== 'none'))) : [base]);
-
-  const choices = [...baseChoices];
-
-  const canOfferSoldier = state.playbook === 'the_soldier' && base !== 'none' && base !== 'soldier';
-  if (canOfferSoldier && !choices.includes('soldier')) choices.push('soldier');
-
-  const uniq = Array.from(new Set(choices)).filter((k) => k && k !== 'none');
-  const showLabelSelector = uniq.length > 1;
-  const showBullHeartToggle = bullHasHeartContext;
-
-  if (!showLabelSelector && !showBullHeartToggle) {
-    els.overrideArea.hidden = true;
-    els.overrideArea.replaceChildren();
-    return;
-  }
-
-  els.overrideArea.hidden = false;
-  els.overrideArea.replaceChildren();
-
-  const title = document.createElement('div');
-  title.className = 'title';
-
-  if (showLabelSelector) {
-    if (overrides.length) {
-      const names = overrides.map((o) => findPlaybookMoveName(o.modifierMoveId) || o.modifierMoveId);
-      const suffix = names.length === 1 ? names[0] : 'multiple selected moves';
-      title.textContent = `Label override available (${suffix})`;
-    } else if (bullDefenderRole) {
-      title.textContent = "Label override available (Bull's Heart: Defender)";
-    } else if (bullEnablerRole) {
-      title.textContent = "Label override available (Bull's Heart: Enabler)";
-    } else {
-      title.textContent = 'Label override available';
-    }
-  } else {
-    title.textContent = 'Roll context';
-  }
-
-  els.overrideArea.appendChild(title);
-
-  if (showBullHeartToggle) {
-    const row = document.createElement('label');
-    row.className = 'moveCheck';
-
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = bullHeartTarget;
-    cb.addEventListener('change', () => {
-      state.bull.heartTarget = cb.checked;
-      saveStateToStorage();
-      renderPreRoll();
-    });
-
-    const block = document.createElement('div');
-    const name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = 'Target is your Love/Rival';
-
-    const desc = document.createElement('div');
-    desc.className = 'desc';
-    const love = (state.bull?.love ?? '').toString().trim();
-    const rival = (state.bull?.rival ?? '').toString().trim();
-    desc.textContent = love || rival
-      ? `Love: ${love || '(blank)'} · Rival: ${rival || '(blank)'}`
-      : "Used for Bull's Heart role effects.";
-
-    block.appendChild(name);
-    block.appendChild(desc);
-
-    row.appendChild(cb);
-    row.appendChild(block);
-    els.overrideArea.appendChild(row);
-  }
-
-  if (showLabelSelector) {
-    const row = document.createElement('div');
-    row.className = 'row';
-
-    const label = document.createElement('div');
-    label.className = 'muted';
-    label.textContent = 'Use:';
-
-    const sel = document.createElement('select');
-    for (const k of uniq) {
-      const o = document.createElement('option');
-      o.value = k;
-      o.textContent = LABEL_DISPLAY[k] ?? k;
-      sel.appendChild(o);
-    }
-
-    const current = state.labelChoiceByBasicMove?.[move.id];
-    sel.value = uniq.includes(current) ? current : uniq[0];
-
-    sel.addEventListener('change', () => {
-      state.labelChoiceByBasicMove = { ...(state.labelChoiceByBasicMove || {}), [move.id]: sel.value };
-      saveStateToStorage();
-      renderPreRoll();
-    });
-
-    row.appendChild(label);
-    row.appendChild(sel);
-    els.overrideArea.appendChild(row);
-  }
+  renderPlaybookQuickActions();
 }
 
 function findPlaybookMoveName(moveId) {
@@ -4789,50 +5130,307 @@ function getRollContext(actionId) {
     manualOngoing: els.ongoingMod?.value ?? state.ongoingMod,
     otherMod: els.otherMod?.value,
     bullHeartBonus: els.bullHeartOngoing?.checked ? 1 : 0,
-    teamPool: inSession() ? sharedTeamPool : els.teamPool?.value,
-    wantSpendTeam: els.spendTeam?.checked,
-    wantPlus2: els.teamSpendPlus2?.checked,
+    hasInfluenceOverTarget: Boolean(els.hasInfluenceOverTarget?.checked),
+    teamPool: els.teamPool?.value,
   });
+}
+
+function buildModifierBreakdownText(move, ctx) {
+  const signed = (v) => `${v >= 0 ? '+' : ''}${v}`;
+  const parts = [];
+
+  if (ctx.labelKey === 'conditions_count') {
+    parts.push(`Marked Conditions ${signed(ctx.labelMod)}`);
+  } else if (ctx.labelKey === 'none') {
+    parts.push('No Label (+0)');
+  } else {
+    parts.push(`${LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey} ${signed(ctx.labelMod)}`);
+  }
+
+  for (const item of ctx.penaltyInfo.breakdown) {
+    const condName = item.condition.charAt(0).toUpperCase() + item.condition.slice(1);
+    parts.push(`${condName} ${signed(item.value)}`);
+  }
+  for (const item of ctx.bonusInfo.breakdown) {
+    if (item.value) parts.push(`${item.source} ${signed(item.value)}`);
+  }
+  if (ctx.influenceBonus) parts.push(`Influence ${signed(ctx.influenceBonus)}`);
+  if (ctx.manualOngoing) parts.push(`Ongoing ${signed(ctx.manualOngoing)}`);
+  for (const item of ctx.ongoingInfo.breakdown) {
+    if (item.value) parts.push(`${item.source} ${signed(item.value)}`);
+  }
+  if (ctx.forward) parts.push(`Forward ${signed(ctx.forward)}`);
+  if (ctx.bullHeartBonus) parts.push(`Bull’s Heart ${signed(ctx.bullHeartBonus)}`);
+  if (ctx.otherMod) parts.push(`Other ${signed(ctx.otherMod)}`);
+
+  if (move.invertedTiers) {
+    parts.push('higher is worse · 6- stands strong');
+  }
+  return parts.join(' · ');
+}
+
+function renderPlaybookQuickActions() {
+  const container = document.getElementById('playbookQuickActions');
+  if (!container || !gameData) return;
+  container.replaceChildren();
+
+  const adultAccess = hasAdultMoveAccess(state);
+  if (els.moveCatAdultBtn) els.moveCatAdultBtn.hidden = !adultAccess;
+  if (!adultAccess && activeMoveCategory === 'adult') activeMoveCategory = 'all';
+
+  const query = (document.getElementById('playbookMoveFilter')?.value || '').trim().toLowerCase();
+  const signed = (n) => `${n >= 0 ? '+' : ''}${n}`;
+
+  const allItems = [];
+  for (const [id, m] of Object.entries(gameData.basic_moves || {})) {
+    allItems.push({ ...m, id, type: 'roll', cat: 'basic', catLabel: 'Basic' });
+  }
+  const pbMoves = getSheetMoves(state, gameData, extraOtherPlaybookMoveSlots(state), '');
+  for (const m of pbMoves) {
+    allItems.push({ ...m, cat: 'playbook', catLabel: 'Playbook' });
+  }
+  if (state.playbook === 'the_nova') {
+    allItems.push({ ...NOVA_BURN_MOVE, cat: 'playbook', catLabel: 'Playbook' });
+  }
+  if (state.playbook === 'the_innocent') {
+    for (const key of (state.innocent?.pathReplacements || [])) {
+      if (INNOCENT_PATH_MOVES[key]) {
+        allItems.push({ ...INNOCENT_PATH_MOVES[key], cat: 'playbook', catLabel: 'Playbook' });
+      }
+    }
+  }
+  for (const m of Object.values(SPECIAL_MOVES)) {
+    allItems.push({ ...m, type: 'roll', cat: 'special', catLabel: 'Special' });
+  }
+  if (adultAccess) {
+    for (const [id, m] of getUnlockedAdultMoveEntries()) {
+      allItems.push({ ...m, id, type: 'roll', cat: 'adult', catLabel: 'Adult' });
+    }
+  }
+
+  const filtered = allItems.filter((move) => {
+    if (activeMoveCategory !== 'all' && move.cat !== activeMoveCategory) return false;
+    if (!query) return true;
+    const hay = `${move.name || ''} ${move.description || ''} ${move.catLabel || ''}`.toLowerCase();
+    return hay.includes(query);
+  });
+
+  if (!filtered.length) {
+    const message = document.createElement('span');
+    message.className = 'muted';
+    message.textContent = query ? 'No moves match that search.' : 'No moves in this category yet.';
+    container.appendChild(message);
+    return;
+  }
+
+  const groupTitles = {
+    basic: 'Basic Moves',
+    playbook: 'Playbook Moves',
+    special: 'Special Moves',
+    adult: 'Adult Moves',
+  };
+  let lastCat = null;
+
+  for (const move of filtered) {
+    if (activeMoveCategory === 'all' && move.cat !== lastCat) {
+      lastCat = move.cat;
+      const groupHead = document.createElement('div');
+      groupHead.className = 'moveGroupDivider';
+      groupHead.textContent = groupTitles[move.cat] || move.catLabel;
+      container.appendChild(groupHead);
+    }
+
+    const isRoll = move.type === 'roll';
+    const rollCtx = isRoll ? getRollContext(move.id) : null;
+
+    const card = document.createElement('div');
+    card.className = `moveCard${isRoll ? '' : ' passive'}`;
+
+    const layoutRow = document.createElement('div');
+    layoutRow.className = 'moveCardGrid';
+
+    const body = document.createElement('div');
+    body.className = 'moveCardBody';
+
+    const header = document.createElement('div');
+    header.className = 'moveCardHeader';
+
+    const nameEl = document.createElement('strong');
+    nameEl.className = 'moveCardName';
+    nameEl.textContent = move.name;
+
+    const catBadge = document.createElement('span');
+    catBadge.className = `moveCatBadge ${move.cat}`;
+    catBadge.textContent = move.catLabel;
+
+    header.append(nameEl, catBadge);
+    body.appendChild(header);
+
+    if (isRoll && rollCtx) {
+      const breakdown = document.createElement('div');
+      breakdown.className = 'moveBreakdownLine';
+      breakdown.textContent = buildModifierBreakdownText(move, rollCtx);
+      body.appendChild(breakdown);
+
+      // Inline Label override selector & Bull's Heart target toggle right on the move card
+      const { choices, sources } = getLabelOverrideInfo(move);
+      const validChoices = move.id === 'reject_influence'
+        ? Array.from(new Set(choices)).filter(Boolean)
+        : Array.from(new Set(choices)).filter((k) => k && k !== 'none');
+      const showLabelOverride = move.id !== 'take_a_powerful_blow'
+        && move.id !== NOVA_BURN_MOVE.id
+        && validChoices.length > 1;
+      const showBullHeart = state.playbook === 'the_bull'
+        && ['defend_someone', 'comfort_or_support', 'pierce_the_mask', 'provoke_someone'].includes(move.id);
+
+      if (showLabelOverride || showBullHeart) {
+        const inlineControls = document.createElement('div');
+        inlineControls.className = 'moveInlineControls';
+
+        if (showLabelOverride) {
+          const selWrap = document.createElement('label');
+          selWrap.className = 'moveInlineSelect';
+          const sourceNames = sources.map((src) => {
+            if (src === 'soldier_override') return 'Soldier (on orders)';
+            if (src.startsWith('flare:')) return src.slice(6);
+            return findPlaybookMoveName(src) || src;
+          });
+          if (sourceNames.length) selWrap.title = `Override from: ${sourceNames.join(', ')}`;
+
+          const lbl = document.createElement('span');
+          lbl.textContent = 'Label:';
+          const sel = document.createElement('select');
+          sel.setAttribute('aria-label', `Choose Label for ${move.name}`);
+          for (const k of validChoices) {
+            const o = document.createElement('option');
+            o.value = k;
+            o.textContent = k === 'none' ? 'No Label (+0)' : (LABEL_DISPLAY[k] ?? k);
+            sel.appendChild(o);
+          }
+          const current = state.labelChoiceByBasicMove?.[move.id];
+          sel.value = validChoices.includes(current) ? current : validChoices[0];
+          sel.addEventListener('change', () => {
+            state.labelChoiceByBasicMove = { ...(state.labelChoiceByBasicMove || {}), [move.id]: sel.value };
+            saveStateToStorage();
+            renderPreRoll();
+          });
+          selWrap.append(lbl, sel);
+          inlineControls.appendChild(selWrap);
+        }
+
+        if (showBullHeart) {
+          const toggle = document.createElement('label');
+          toggle.className = 'moveInlineToggle';
+          const love = (state.bull?.love ?? '').toString().trim();
+          const rival = (state.bull?.rival ?? '').toString().trim();
+          toggle.title = love || rival
+            ? `Love: ${love || '(blank)'} · Rival: ${rival || '(blank)'}`
+            : "Applies Bull's Heart role effects for your Love/Rival.";
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = Boolean(state.bull?.heartTarget);
+          cb.addEventListener('change', () => {
+            state.bull.heartTarget = cb.checked;
+            saveStateToStorage();
+            renderPreRoll();
+          });
+          const text = document.createElement('span');
+          text.textContent = 'Love/Rival target';
+          toggle.append(cb, text);
+          inlineControls.appendChild(toggle);
+        }
+
+        body.appendChild(inlineControls);
+      }
+    }
+
+    if (move.description || move.results) {
+      if (!isRoll) {
+        const desc = document.createElement('div');
+        desc.className = 'moveCardDesc';
+        desc.textContent = move.description || '';
+        body.appendChild(desc);
+      } else {
+        const details = document.createElement('details');
+        details.className = 'moveCardDetails';
+        const sum = document.createElement('summary');
+        sum.textContent = move.description || 'View 10+ / 7–9 / 6- outcomes';
+        details.appendChild(sum);
+        if (move.results) {
+          const resList = document.createElement('div');
+          resList.className = 'moveCardOutcomes';
+          for (const tierKey of ['10+', '7-9', '6-']) {
+            if (!move.results[tierKey]) continue;
+            const p = document.createElement('div');
+            p.className = 'moveCardOutcomeRow';
+            const tag = document.createElement('strong');
+            tag.textContent = `${tierKey}: `;
+            p.append(tag, document.createTextNode(move.results[tierKey]));
+            resList.appendChild(p);
+          }
+          details.appendChild(resList);
+        }
+        body.appendChild(details);
+      }
+    }
+
+    layoutRow.appendChild(body);
+
+    // Big character-sheet modifier box out to the right
+    if (isRoll && rollCtx) {
+      const box = document.createElement('div');
+      const hasPenalty = rollCtx.penaltyInfo.total < 0;
+      const tone = move.invertedTiers
+        ? (rollCtx.totalModifier >= 3 ? 'penalized' : 'inverted')
+        : (hasPenalty ? 'penalized' : (rollCtx.totalModifier > 0 ? 'pos' : (rollCtx.totalModifier < 0 ? 'neg' : 'zero')));
+      box.className = `moveModifierBox ${tone}`;
+      box.setAttribute('aria-label', `${move.name}: roll 2d6 ${signed(rollCtx.totalModifier)}`);
+      if (hasPenalty) {
+        box.title = `Penalized by ${rollCtx.penaltyInfo.breakdown.map((b) => `${b.value} ${b.condition}`).join(', ')}`;
+      } else if (move.invertedTiers) {
+        box.title = 'Higher roll is worse: 10+ severe blow, 7–9 glancing blow, 6- stand strong';
+      }
+
+      const die = document.createElement('span');
+      die.className = 'moveModDie';
+      die.textContent = move.invertedTiers ? '2d6 ↑' : '2d6';
+
+      const val = document.createElement('strong');
+      val.className = 'moveModValue';
+      val.textContent = signed(rollCtx.totalModifier);
+
+      const sub = document.createElement('span');
+      sub.className = 'moveModLabel';
+      sub.textContent = move.invertedTiers
+        ? 'Cond (worse)'
+        : (rollCtx.labelKey === 'conditions_count'
+          ? 'Cond'
+          : (rollCtx.labelKey === 'none' ? 'Flat' : (LABEL_DISPLAY[rollCtx.labelKey] || rollCtx.labelKey)));
+
+      box.append(die, val, sub);
+      layoutRow.appendChild(box);
+    } else {
+      const passiveTag = document.createElement('div');
+      passiveTag.className = 'movePassiveTag';
+      passiveTag.textContent = 'Passive';
+      layoutRow.appendChild(passiveTag);
+    }
+
+    card.appendChild(layoutRow);
+    container.appendChild(card);
+  }
 }
 
 function renderPreRoll() {
   if (!gameData) return;
-
-  const actionId = getSelectedActionId();
-  const ctx = getRollContext(actionId);
-  if (!ctx) {
-    const empty = document.createElement('div');
-    empty.className = 'muted';
-    empty.textContent = 'Select an action to see the math.';
-    els.preRoll.replaceChildren(empty);
-    return;
+  if (els.clearForwardBtn) {
+    const fwd = Number(els.forward?.value ?? state.forwardMod ?? 0) || 0;
+    els.clearForwardBtn.hidden = fwd === 0;
   }
-
-  const move = ctx.move;
-
-  renderOverrideArea(move);
-
-  const description = document.createElement('p');
-  description.textContent = move.description || move.name;
-  const summary = document.createElement('strong');
-  const signed = (value) => `${value >= 0 ? '+' : ''}${value}`;
-  summary.textContent = `Total Modifier: ${signed(ctx.totalModifier)}`;
-  const parts = [];
-  const add = (name, value) => { if (value) parts.push(`${name} ${signed(value)}`); };
-  add(ctx.labelKey === 'conditions_count' ? 'Marked Conditions' : (LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey), ctx.labelMod);
-  for (const item of ctx.penaltyInfo.breakdown) add(item.condition.charAt(0).toUpperCase() + item.condition.slice(1), item.value);
-  for (const item of ctx.bonusInfo.breakdown) add(item.source, item.value);
-  add('Ongoing', ctx.manualOngoing);
-  for (const item of ctx.ongoingInfo.breakdown) add(item.source, item.value);
-  add('Forward', ctx.forward);
-  add('Team', ctx.teamBonus);
-  add('Bull’s Heart', ctx.bullHeartBonus);
-  add('Other', ctx.otherMod);
-  const breakdown = document.createElement('div');
-  breakdown.className = 'modifierBreakdown';
-  breakdown.textContent = parts.length ? parts.join(' · ') : 'No active modifiers';
-  if (ctx.wantSpendTeam && !ctx.spendTeam) breakdown.textContent += ` · Need ${ctx.teamCost} Team to spend`;
-  els.preRoll.replaceChildren(description, summary, breakdown);
+  renderInfluencePeekStrip();
+  renderPlaybookQuickActions();
+  renderPlaybookSheetMoves();
+  doRenderPlaybookSpotlight();
 }
 
 function markPotential() {
@@ -4843,351 +5441,22 @@ function markPotential() {
   saveStateToStorage();
 
   renderPotentialTrack();
+  renderPlayTeamMoves();
+  renderPlayMomentBanner();
   renderAdvancements();
   renderMomentOfTruthPanel();
 
   return { didMark: true, full: false };
 }
 
-function renderRejectInfluenceResolution(tier) {
-  const panel = document.createElement('div');
-  panel.className = 'rejectInfluenceChoices';
-  panel.appendChild(Object.assign(document.createElement('h4'), { textContent: 'Resolve Reject Someone\'s Influence' }));
-  const targetId = state.rejectInfluenceTargetId;
-  const target = (state.influenceOverMe || []).find((entry) => entry.id === targetId);
-  const targetName = target?.name || state.rejectInfluenceTargetName || 'this person';
-  panel.appendChild(Object.assign(document.createElement('p'), {
-    textContent: tier === '10+' ? 'Choose two different options.' : (tier === '7-9' ? 'Choose one option.' : 'On a miss, mark a Condition and shift Labels as the GM directs.'),
-  }));
-
-  if (tier === '6-') {
-    const mark = document.createElement('button');
-    mark.className = 'btn secondary';
-    mark.type = 'button';
-    mark.textContent = 'Mark a Condition';
-    mark.addEventListener('click', () => void chooseConditionToMark(
-      'Reject Influence miss: mark a Condition.',
-      (key) => applyRejectInfluenceOutcome(state, 'mark_condition', { conditionKey: key }),
-    ));
-
-    const up = document.createElement('select');
-    const down = document.createElement('select');
-    for (const key of LABEL_ORDER.filter((label) => !state.lockedLabels?.includes(label))) {
-      for (const select of [up, down]) {
-        const option = document.createElement('option');
-        option.value = key;
-        option.textContent = LABEL_DISPLAY[key] || key;
-        select.appendChild(option);
-      }
-    }
-    if (down.options.length > 1) down.selectedIndex = 1;
-    const shift = document.createElement('button');
-    shift.className = 'btn secondary';
-    shift.type = 'button';
-    shift.textContent = 'Apply GM Label Shift';
-    shift.addEventListener('click', () => {
-      void shiftLabel(up.value, down.value);
-    });
-    const controls = document.createElement('div');
-    controls.className = 'buttonRow';
-    controls.appendChild(mark);
-    controls.appendChild(up);
-    controls.appendChild(down);
-    controls.appendChild(shift);
-    panel.appendChild(controls);
-    els.resolution.appendChild(panel);
-    return;
-  }
-
-  const required = tier === '10+' ? 2 : 1;
-  const chosen = new Set();
-  const status = document.createElement('div');
-  status.className = 'muted';
-  status.textContent = `0/${required} chosen`;
-  const options = document.createElement('div');
-  options.className = 'buttonRow';
-
-  const refresh = () => {
-    status.textContent = `${chosen.size}/${required} chosen`;
-    for (const button of options.querySelectorAll('button[data-choice]')) {
-      button.disabled = chosen.size >= required || chosen.has(button.dataset.choice);
-    }
-  };
-  const complete = () => {
-    refresh();
-    if (chosen.size === required) options.dataset.complete = 'true';
-  };
-  const makeOption = (key, label, apply) => {
-    const button = document.createElement('button');
-    button.className = 'btn secondary';
-    button.type = 'button';
-    button.dataset.choice = key;
-    button.textContent = label;
-    button.addEventListener('click', async () => {
-      if (chosen.size >= required || chosen.has(key)) return;
-      const applied = await apply();
-      if (!applied) return;
-      chosen.add(key);
-      complete();
-    });
-    options.appendChild(button);
-  };
-
-  makeOption('clear_condition', 'Clear a Condition', () => new Promise((resolve) => {
-    const marked = Object.entries(state.conditions || {}).filter(([, value]) => Boolean(value));
-    if (!marked.length) {
-      showToast('No marked Condition to clear.');
-      resolve(false);
-      return;
-    }
-    const picker = document.createElement('div');
-    picker.className = 'buttonRow';
-    for (const [key] of marked) {
-      const button = document.createElement('button');
-      button.className = 'btn secondary';
-      button.type = 'button';
-      button.textContent = `Clear ${gameData?.system?.conditions?.[key]?.name || key}`;
-      button.addEventListener('click', () => {
-        if (!applyRejectInfluenceOutcome(state, 'clear_condition', { conditionKey: key })) {
-          picker.remove();
-          resolve(false);
-          return;
-        }
-        saveStateToStorage();
-        renderConditions();
-        renderPreRoll();
-        picker.remove();
-        resolve(true);
-      });
-      picker.appendChild(button);
-    }
-    panel.appendChild(picker);
-  }));
-  makeOption('forward', `Take +1 forward against ${targetName}`, async () => {
-    applyRejectInfluenceOutcome(state, 'forward');
-    if (els.forward) els.forward.value = String(state.forwardMod);
-    saveStateToStorage();
-    renderPreRoll();
-    return true;
-  });
-  makeOption('cancel_influence', `Cancel ${targetName}'s Influence`, async () => {
-    const entry = (state.influenceOverMe || []).find((item) => item.id === targetId)
-      || (state.influenceOverMe || []).find((item) => item.name.toLowerCase() === targetName.toLowerCase());
-    if (!entry) {
-      showToast('Add this person to Has Influence Over Me to track and cancel their Influence.');
-      return false;
-    }
-    if (!applyRejectInfluenceOutcome(state, 'cancel_influence', { targetId: entry.id })) return false;
-    saveStateToStorage();
-    renderInfluenceLists();
-    renderOverrideAreaForCurrentAction();
-    return true;
-  });
-
-  panel.appendChild(status);
-  panel.appendChild(options);
-  els.resolution.appendChild(panel);
-}
-
-function resolveRoll({ diceSum, diceDetailText, d1 = null, d2 = null }) {
-  const actionId = getSelectedActionId();
-  const ctx = getRollContext(actionId);
-  if (!ctx) return;
-
-  const move = ctx.move;
-  const total = diceSum + ctx.totalModifier;
-  const tier = tierForTotal(total);
-
-  const selfishSpend = ctx.wantSpendTeam && ctx.spendTeam;
-
-  // Consume forward and team spend.
-  if (ctx.forward) {
-    state.forwardMod = 0;
-    els.forward.value = '0';
-    saveStateToStorage();
-  }
-  if (ctx.wantSpendTeam) {
-    els.spendTeam.checked = false;
-    if (els.teamSpendPlus2) els.teamSpendPlus2.checked = false;
-    if (ctx.spendTeam) {
-      if (inSession()) {
-        void adjustSharedTeamPool(-ctx.teamCost, 'selfish', getDisplayName() || state.heroName || state.characterName, ctx.teamBonus)
-          .then((teamPool) => {
-            sharedTeamPool = teamPool;
-            renderSharedTeamControls();
-          })
-          .catch((error) => showToast(error?.message || 'Could not spend shared Team.'));
-      } else {
-        state.teamPool = Math.max(0, ctx.teamPool - ctx.teamCost);
-        els.teamPool.value = String(state.teamPool);
-        saveStateToStorage();
-      }
-    }
-  }
-  if (ctx.bullHeartBonus && els.bullHeartOngoing) {
-    els.bullHeartOngoing.checked = false;
-  }
-
-  renderPreRoll();
-
-  const potentialNotes = [];
-
-  if (tier === '6-') {
-    const res = markPotential();
-    if (res.didMark) potentialNotes.push('Marked potential.');
-    else if (res.full) potentialNotes.push('Potential track is full.');
-  }
-
-  const bullRoles = Array.isArray(state.bull?.roles) ? state.bull.roles : [];
-  const bullFriendHit = state.playbook === 'the_bull'
-    && Boolean(state.bull?.heartTarget)
-    && bullRoles.includes('Friend')
-    && move.id === 'comfort_or_support'
-    && tier !== '6-';
-
-  if (bullFriendHit) {
-    const res = markPotential();
-    if (res.didMark) potentialNotes.push("Marked potential (Bull’s Heart: Friend).");
-    else if (res.full) potentialNotes.push('Potential track is full.');
-  }
-
-  const potentialNote = potentialNotes.length ? `\n\n${potentialNotes.join('\n')}` : '';
-
-  const baseResultText = move.results?.[tier] || (tier === '6-' ? 'Miss: The GM makes a hard move.' : '');
-  const resultText = `${baseResultText}${potentialNote}`;
-  const badge = badgeForTier(tier);
-
-  const headline = document.createElement('div');
-  headline.className = 'headline';
-
-  const left = document.createElement('div');
-  left.textContent = `${move.name} — Total ${total}`;
-
-  const b = document.createElement('div');
-  b.className = `badge ${badge.cls}`;
-  b.textContent = badge.text;
-
-  headline.appendChild(left);
-  headline.appendChild(b);
-
-  const math = [];
-  math.push(diceDetailText);
-
-  if (ctx.labelKey === 'conditions_count') {
-    math.push(`+${ctx.labelMod} (marked Conditions)`);
-  } else if (ctx.labelKey !== 'none') {
-    math.push(`${ctx.labelMod >= 0 ? '+' : ''}${ctx.labelMod} (${LABEL_DISPLAY[ctx.labelKey] ?? ctx.labelKey})`);
-  }
-
-  for (const br of ctx.penaltyInfo.breakdown) {
-    math.push(`${br.value} (${br.condition})`);
-  }
-
-  for (const br of ctx.bonusInfo.breakdown) {
-    const v = Number(br.value || 0) || 0;
-    if (!v) continue;
-    math.push(`${v >= 0 ? '+' : ''}${v} (${br.source})`);
-  }
-
-  if (ctx.manualOngoing) math.push(`${ctx.manualOngoing >= 0 ? '+' : ''}${ctx.manualOngoing} (Ongoing Mod)`);
-  for (const br of ctx.ongoingInfo.breakdown) {
-    const v = Number(br.value || 0) || 0;
-    if (!v) continue;
-    math.push(`${v >= 0 ? '+' : ''}${v} (${br.source})`);
-  }
-
-  if (ctx.forward) math.push(`${ctx.forward >= 0 ? '+' : ''}${ctx.forward} (forward)`);
-  if (ctx.teamBonus) math.push(`+${ctx.teamBonus} (Team)`);
-  if (ctx.bullHeartBonus) math.push('+1 (Bull’s Heart)');
-  if (ctx.otherMod) math.push(`${ctx.otherMod >= 0 ? '+' : ''}${ctx.otherMod} (other)`);
-
-  const pre = document.createElement('pre');
-  pre.textContent = `${math.join(' ')}\n\n${resultText}`;
-
-  const diceVisual = document.createElement('div');
-  diceVisual.className = 'diceVisual';
-
-  const addDieFace = (value) => {
-    const faceWord = D6_FACE_WORD[value];
-    if (!faceWord) return;
-    const img = document.createElement('img');
-    img.className = 'diceFace';
-    img.src = `./dice_images/dice-six-faces-${faceWord}.svg`;
-    img.alt = `Die ${value}`;
-    diceVisual.appendChild(img);
-  };
-
-  addDieFace(d1);
-  addDieFace(d2);
-
-  const mod = document.createElement('span');
-  mod.className = 'diceMod';
-  mod.textContent = `${ctx.totalModifier >= 0 ? '+' : ''}${ctx.totalModifier}`;
-  diceVisual.appendChild(mod);
-
-  els.resolution.replaceChildren();
-  els.resolution.appendChild(headline);
-  if (diceVisual.children.length) els.resolution.appendChild(diceVisual);
-  els.resolution.appendChild(pre);
-
-  if (move.id === 'reject_influence') renderRejectInfluenceResolution(tier);
-
-  if (selfishSpend) {
-    const prompt = document.createElement('div');
-    prompt.className = 'selfishTeamPrompt';
-    prompt.appendChild(Object.assign(document.createElement('p'), {
-      textContent: 'You spent Team selfishly. Choose a cost: shift one Label down or mark a Condition.',
-    }));
-
-    const costRow = document.createElement('div');
-    costRow.className = 'buttonRow';
-    const markButton = document.createElement('button');
-    markButton.className = 'btn secondary';
-    markButton.type = 'button';
-    markButton.textContent = 'Mark a Condition';
-    markButton.addEventListener('click', () => {
-      void chooseConditionToMark('Selfish Team spend: mark a Condition.');
-    });
-    const shiftButton = document.createElement('button');
-    shiftButton.className = 'btn secondary';
-    shiftButton.type = 'button';
-    shiftButton.textContent = 'Shift a Label down';
-    shiftButton.addEventListener('click', () => renderSingleLabelShiftChoice(prompt));
-    costRow.appendChild(markButton);
-    costRow.appendChild(shiftButton);
-    prompt.appendChild(costRow);
-    els.resolution.appendChild(prompt);
-  }
-
-  if (inSession()) {
-    void broadcastRollEvent({
-      fromDisplayName: getDisplayName() || state.heroName || state.characterName || 'Player',
-      moveName: move.name,
-      total,
-      tier,
-      diceSum,
-      modifier: ctx.totalModifier,
-    });
-  }
-}
-
-function renderDiceMode() {
-  const radios = Array.from(document.querySelectorAll('input[name="diceMode"]'));
-  for (const r of radios) r.checked = (r.value === state.diceMode);
-
-  if (state.diceMode === 'virtual') {
-    els.virtualRoll.hidden = false;
-    els.manualRoll.hidden = true;
-  } else {
-    els.virtualRoll.hidden = true;
-    els.manualRoll.hidden = false;
-  }
-}
-
 function renderAll() {
   ensurePlaybookDataDefaults(state);
+  renderCharacterLibrary();
   document.getElementById('sheetHeroName').textContent = state.heroName || state.characterName || 'Unnamed Hero';
-  document.getElementById('sheetPlaybookName').textContent = gameData?.playbooks?.[state.playbook]?.name || state.playbook || '';
+  const realNameEl = document.getElementById('sheetRealName');
+  if (realNameEl) realNameEl.textContent = state.realName?.trim() || '—';
+  document.getElementById('sheetPlaybookName').textContent = (gameData?.playbooks?.[state.playbook]?.name || state.playbook || 'PLAYBOOK').toUpperCase();
+  document.getElementById('playbookTrackerTitle').textContent = `${gameData?.playbooks?.[state.playbook]?.name || 'Playbook'} Tracker`;
   if (els.openEndSession) els.openEndSession.hidden = document.body.dataset.view !== 'play';
 
   els.characterName.value = state.characterName ?? '';
@@ -5261,23 +5530,6 @@ function renderAll() {
       : 'Suggested abilities appear here when you choose a playbook. You can always write any abilities you want.';
   }
 
-  if (els.teamSpendPlus2Row) {
-    const hasTroublemaker = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('troublemaker');
-    const hasWontLetYouDown = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('wont_let_you_down');
-    const showPlus2 = hasTroublemaker || hasWontLetYouDown;
-
-    els.teamSpendPlus2Row.hidden = !showPlus2;
-
-    const span = els.teamSpendPlus2Row.querySelector('span');
-    if (span) {
-      if (hasTroublemaker) span.textContent = 'Troublemaker (+2 for 1 Team)';
-      else if (hasWontLetYouDown) span.textContent = "Won't let you down (+2 for 2 Team)";
-      else span.textContent = 'Spend Team (+2)';
-    }
-
-    if (!showPlus2 && els.teamSpendPlus2) els.teamSpendPlus2.checked = false;
-  }
-
   if (els.bullHeartOngoingRow) {
     const isBull = state.playbook === 'the_bull' || (state.selectedMoves || []).includes('bulls_heart') || (state.otherPlaybookMoves || []).some((move) => move.moveId === 'bulls_heart');
     els.bullHeartOngoingRow.hidden = !isBull;
@@ -5287,12 +5539,13 @@ function renderAll() {
   renderShiftSelectors();
   renderConditions();
   renderPotentialTrack();
+  renderPlayTeamMoves();
+  renderPlayMomentBanner();
   renderAdvancements();
   renderPlaybookEdgeArea();
   renderPlaybookMovesChecklist();
-  renderActionSelector();
-  renderDiceMode();
-  renderRulesReferencePanel({ gameData, rulesReference: els.rulesReference });
+  doRenderBuilderUi();
+  renderRulesReferencePanel({ gameData, rulesReference: els.rulesReference, query: els.rulesSearch?.value || '' });
   renderGmReferencePanel({
     gameData,
     gmReference: els.gmReference,
@@ -5302,24 +5555,116 @@ function renderAll() {
   renderGmTools();
   renderPreRoll();
   renderReferencePdfLinks();
-  renderSharedTeamControls();
 }
 
 function wireEvents() {
-  const openTable = () => setView('table');
-  for (const id of ['tableBoardOpen', 'gmOpenTable', 'actionOpenTable']) {
-    document.getElementById(id).addEventListener('click', openTable);
+  document.getElementById('playbookMoveFilter').addEventListener('input', renderPlaybookQuickActions);
+  if (els.moveCategoryBar) {
+    const catButtons = Array.from(els.moveCategoryBar.querySelectorAll('button[data-move-cat]'));
+    for (const btn of catButtons) {
+      btn.addEventListener('click', () => {
+        activeMoveCategory = btn.dataset.moveCat || 'all';
+        for (const other of catButtons) other.setAttribute('aria-selected', String(other === btn));
+        renderPlaybookQuickActions();
+      });
+    }
   }
-  document.getElementById('tableBack').addEventListener('click', () => setView(previousView));
-  document.getElementById('tableCreate').addEventListener('click', () => { void handleCreateSession(); });
-  document.getElementById('tableJoin').addEventListener('click', () => { void handleJoinSession(); });
-  document.body.dataset.sheetTab = 'play';
-  for (const button of document.querySelectorAll('button[data-sheet-tab]')) {
-    button.addEventListener('click', () => {
-      document.body.dataset.sheetTab = button.dataset.sheetTab;
-      for (const tab of document.querySelectorAll('button[data-sheet-tab]')) tab.setAttribute('aria-selected', String(tab === button));
+  if (els.markPotentialMissBtn) {
+    els.markPotentialMissBtn.addEventListener('click', () => {
+      const res = markPotential();
+      showToast(res.didMark
+        ? 'Marked Potential (6- miss).'
+        : 'Potential track is full — time to take an Advancement!');
     });
   }
+  if (els.forwardPlusOneBtn) {
+    els.forwardPlusOneBtn.addEventListener('click', () => {
+      const next = (Number(els.forward?.value ?? state.forwardMod ?? 0) || 0) + 1;
+      state.forwardMod = next;
+      if (els.forward) els.forward.value = String(next);
+      saveStateToStorage();
+      renderPreRoll();
+    });
+  }
+  if (els.clearForwardBtn) {
+    els.clearForwardBtn.addEventListener('click', () => {
+      state.forwardMod = 0;
+      if (els.forward) els.forward.value = '0';
+      saveStateToStorage();
+      renderPreRoll();
+      showToast('Forward modifier cleared.');
+    });
+  }
+  if (els.teamPoolDec) {
+    els.teamPoolDec.addEventListener('click', () => {
+      state.teamPool = Math.max(0, (Number(state.teamPool || 0) || 0) - 1);
+      if (els.teamPool) els.teamPool.value = String(state.teamPool);
+      saveStateToStorage();
+      renderPreRoll();
+    });
+  }
+  if (els.teamPoolInc) {
+    els.teamPoolInc.addEventListener('click', () => {
+      state.teamPool = Math.max(0, (Number(state.teamPool || 0) || 0) + 1);
+      if (els.teamPool) els.teamPool.value = String(state.teamPool);
+      saveStateToStorage();
+      renderPreRoll();
+    });
+  }
+  if (els.rulesSearch) {
+    els.rulesSearch.addEventListener('input', () => {
+      renderRulesReferencePanel({ gameData, rulesReference: els.rulesReference, query: els.rulesSearch.value });
+    });
+  }
+  const localPdfInput = document.getElementById('localPlaybookPdf');
+  const localPdfLink = document.getElementById('openLocalPlaybookPdf');
+  const localPdfStatus = document.getElementById('localPlaybookPdfStatus');
+  localPdfInput.addEventListener('change', async () => {
+    const file = localPdfInput.files?.[0];
+    localPdfInput.value = '';
+    if (!file) return;
+    const selection = ++localPlaybookPdfSelection;
+    try {
+      await validateLocalPdf(file);
+      if (selection !== localPlaybookPdfSelection) return;
+      const url = URL.createObjectURL(file);
+      if (localPlaybookPdfUrl) URL.revokeObjectURL(localPlaybookPdfUrl);
+      localPlaybookPdfUrl = url;
+      localPdfLink.href = url;
+      localPdfLink.hidden = false;
+      localPdfStatus.textContent = `Selected: ${file.name}. If it is damaged or password-protected, your PDF viewer may not open it.`;
+    } catch (error) {
+      if (selection !== localPlaybookPdfSelection) return;
+      const message = error instanceof Error ? error.message : 'Could not read the selected file.';
+      localPdfStatus.textContent = message;
+      showToast(message);
+    }
+  });
+  document.body.dataset.sheetTab = 'play';
+  const sheetTabs = Array.from(document.querySelectorAll('button[data-sheet-tab]'));
+  const selectSheetTab = (button, focus = false) => {
+    document.body.dataset.sheetTab = button.dataset.sheetTab;
+    for (const tab of sheetTabs) {
+      tab.setAttribute('aria-selected', String(tab === button));
+      tab.tabIndex = tab === button ? 0 : -1;
+    }
+    if (focus) button.focus();
+  };
+  for (const button of sheetTabs) {
+    button.addEventListener('click', () => selectSheetTab(button));
+    button.addEventListener('keydown', (event) => {
+      const index = sheetTabs.indexOf(button);
+      let next;
+      if (event.key === 'ArrowRight') next = (index + 1) % sheetTabs.length;
+      else if (event.key === 'ArrowLeft') next = (index + sheetTabs.length - 1) % sheetTabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = sheetTabs.length - 1;
+      else return;
+      event.preventDefault();
+      selectSheetTab(sheetTabs[next], true);
+    });
+  }
+  selectSheetTab(sheetTabs[0]);
   for (const button of document.querySelectorAll('[data-gm-tab]')) {
     button.addEventListener('click', () => {
       for (const tab of document.querySelectorAll('[data-gm-tab]')) tab.setAttribute('aria-selected', String(tab === button));
@@ -5388,17 +5733,13 @@ function wireEvents() {
       finishConditionMark(false);
     });
   }
+
   if (els.openEndSession) els.openEndSession.addEventListener('click', openEndSessionWizard);
   if (els.endSessionCancel) els.endSessionCancel.addEventListener('click', () => els.endSessionDialog?.close());
   if (els.endSessionNext) {
     els.endSessionNext.addEventListener('click', async (event) => {
       event.preventDefault();
       captureEndSessionDraft();
-      if (endSessionStep < 2) {
-        endSessionStep += 1;
-        renderEndSessionStep();
-        return;
-      }
       await applyEndSessionDraft();
     });
   }
@@ -5409,75 +5750,46 @@ function wireEvents() {
     });
   }
 
-  if (els.sessionCreate) {
-    els.sessionCreate.addEventListener('click', () => {
-      void handleCreateSession();
-    });
-  }
-
-  if (els.sessionJoin) {
-    els.sessionJoin.addEventListener('click', () => {
-      void handleJoinSession();
-    });
-  }
-
-  if (els.sessionLeave) {
-    els.sessionLeave.addEventListener('click', () => {
-      void handleLeaveCurrentSession();
-    });
-  }
-
-  if (els.sharedTeamAdd) {
-    els.sharedTeamAdd.addEventListener('click', () => {
-      void adjustSharedTeamPool(1, 'manual', getDisplayName() || state.heroName || state.characterName)
-        .then((teamPool) => {
-          sharedTeamPool = teamPool;
-          renderSharedTeamControls();
-        })
-        .catch((error) => showToast(error?.message || 'Could not add Team.'));
-    });
-  }
-
-  if (els.sharedTeamRemove) {
-    els.sharedTeamRemove.addEventListener('click', () => {
-      void adjustSharedTeamPool(-1, 'manual', getDisplayName() || state.heroName || state.characterName)
-        .then((teamPool) => {
-          sharedTeamPool = teamPool;
-          renderSharedTeamControls();
-        })
-        .catch((error) => showToast(error?.message || 'Could not remove Team.'));
-    });
-  }
-
   if (els.enterBattleOpen) els.enterBattleOpen.addEventListener('click', openEnterBattleDialog);
   if (els.enterBattleCancel) els.enterBattleCancel.addEventListener('click', () => els.enterBattleDialog?.close());
   if (els.enterBattleConfirm) {
-    els.enterBattleConfirm.addEventListener('click', (event) => {
+    els.enterBattleConfirm.addEventListener('click', async (event) => {
       event.preventDefault();
-      const delta = 1
+      const negativeCount = (els.battleMistrustLeader?.checked ? 1 : 0) + (els.battleIllPrepared?.checked ? 1 : 0);
+      const leaderAvoidsRemoval = Boolean(els.battleLeaderMarksCondition?.checked) && negativeCount > 0;
+      const delta = Math.max(0, 2
         + (els.battleLeaderInfluence?.checked ? 1 : 0)
         + (els.battleSamePurpose?.checked ? 1 : 0)
-        - (els.battleMistrustLeader?.checked ? 1 : 0);
-      void adjustSharedTeamPool(delta, 'enter_battle', getDisplayName() || state.heroName || state.characterName)
-        .then((teamPool) => {
-          sharedTeamPool = teamPool;
-          renderSharedTeamControls();
-          els.enterBattleDialog?.close();
-        })
-        .catch((error) => showToast(error?.message || 'Could not set starting Team.'));
+        - negativeCount
+        + (leaderAvoidsRemoval ? 1 : 0));
+
+      state.teamPool = Math.max(0, Number(state.teamPool || 0) || 0) + delta;
+      if (els.teamPool) els.teamPool.value = String(state.teamPool);
+      saveStateToStorage();
+      renderPreRoll();
+      els.enterBattleDialog?.close();
+      showToast(`Entered battle: +${delta} Team (pool is now ${state.teamPool}).`);
+
+      if (leaderAvoidsRemoval) {
+        await chooseConditionToMark('Leader marked a Condition to avoid removing 1 Team:');
+      }
     });
   }
 
-  if (els.teamHelpButton) {
-    els.teamHelpButton.addEventListener('click', () => {
-      const player = realtimePlayers.find((item) => item.id === els.teamHelpTarget?.value);
-      if (!player) return;
-      void spendSharedTeamFor(player.id, player.displayName, getDisplayName() || state.heroName || state.characterName)
-        .then((teamPool) => {
-          sharedTeamPool = teamPool;
-          renderSharedTeamControls();
-        })
-        .catch((error) => showToast(error?.message || 'Could not spend Team.'));
+  if (els.resetTeamPool) {
+    els.resetTeamPool.addEventListener('click', () => {
+      state.teamPool = 1;
+      if (els.teamPool) els.teamPool.value = '1';
+      saveStateToStorage();
+      renderPreRoll();
+      showToast('Time passes — Team pool reset to 1.');
+    });
+  }
+
+  if (els.hasInfluenceOverTarget) {
+    els.hasInfluenceOverTarget.addEventListener('change', () => {
+      if (!els.hasInfluenceOverTarget.checked) activeInfluenceTargetId = '';
+      renderPreRoll();
     });
   }
 
@@ -5498,16 +5810,74 @@ function wireEvents() {
 
   if (els.homeCreateNew) {
     els.homeCreateNew.addEventListener('click', async () => {
-      const ok = await showConfirm('Create a new character? This will overwrite the autosaved character in this browser.', {
-        title: 'Create new character?',
-        confirmLabel: 'Create',
-      });
-      if (!ok) return;
+      if (!saveStateToStorage()) return;
+      const previous = state;
       resetCharacterState();
+      try {
+        characterLibrary.add(stateForExport());
+      } catch (error) {
+        setState(previous);
+        showToast(`Could not create character: ${error.message}`);
+        return;
+      }
       setView('create');
       setCreateStep('playbook');
     });
   }
+
+  document.getElementById('duplicateCharacter').addEventListener('click', () => {
+    if (!saveStateToStorage()) return;
+    const duplicate = stateForExport();
+    duplicate.characterName = `${duplicate.characterName || 'Character'} (copy)`;
+    try {
+      characterLibrary.add(duplicate);
+      setState(sanitizeExternalState(duplicate));
+      renderAll();
+      setStatus('Character duplicated.');
+    } catch (error) {
+      showToast(`Could not duplicate character: ${error.message}`);
+    }
+  });
+
+  document.getElementById('renameCharacter').addEventListener('click', () => {
+    const name = document.getElementById('libraryCharacterName').value.trim();
+    if (!name) {
+      showToast('Enter a character name.');
+      return;
+    }
+    const previousName = state.characterName;
+    state.characterName = name;
+    if (!saveStateToStorage()) {
+      state.characterName = previousName;
+      return;
+    }
+    renderAll();
+    setStatus('Character renamed.');
+  });
+  document.getElementById('homeExportCharacter').addEventListener('click', exportCharacter);
+  if (els.exportLibrary) els.exportLibrary.addEventListener('click', exportFullLibrary);
+  if (els.importLibrary) {
+    els.importLibrary.addEventListener('change', async () => {
+      const file = els.importLibrary.files?.[0];
+      els.importLibrary.value = '';
+      if (!file) return;
+      try {
+        await importLibraryBackupFile(file);
+      } catch (e) {
+        showToast(`Could not restore backup: ${e?.message || 'unknown error'}`);
+      }
+    });
+  }
+  document.getElementById('homeExportPdf').addEventListener('click', () => { void exportCharacterPdf(); });
+  document.getElementById('exportCharacterPdf').addEventListener('click', () => { void exportCharacterPdf(); });
+  document.getElementById('homePreviewPdf').addEventListener('click', () => { void previewCharacterPdf(); });
+  document.getElementById('previewCharacterPdf').addEventListener('click', () => { void previewCharacterPdf(); });
+  document.getElementById('pdfPreviewDialog').addEventListener('close', () => {
+    document.getElementById('pdfPreviewFrame').removeAttribute('src');
+    document.getElementById('pdfPreviewDownload').removeAttribute('href');
+    if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
+    pdfPreviewUrl = null;
+  });
 
   if (els.homeGMMode) {
     els.homeGMMode.addEventListener('click', () => {
@@ -5535,6 +5905,27 @@ function wireEvents() {
   if (els.navHome) els.navHome.addEventListener('click', () => setView('home'));
   if (els.gmNavHome) els.gmNavHome.addEventListener('click', () => setView('home'));
 
+  if (els.builderStepper) {
+    for (const btn of els.builderStepper.querySelectorAll('button[data-builder-nav]')) {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.builderNav;
+        if (!state.playbook && target !== 'playbook') {
+          showToast('Choose a playbook first.');
+          return;
+        }
+        setCreateStep(target);
+      });
+    }
+  }
+
+  if (els.createBack) {
+    els.createBack.addEventListener('click', () => {
+      const current = els.createDialog?.dataset?.createStep || 'playbook';
+      const idx = BUILDER_STEPS.indexOf(current);
+      if (idx > 0) setCreateStep(BUILDER_STEPS[idx - 1]);
+    });
+  }
+
   if (els.createNext) {
     els.createNext.addEventListener('click', () => {
       if (!gameData) return;
@@ -5542,7 +5933,11 @@ function wireEvents() {
         showToast('Choose a playbook first.');
         return;
       }
-      setCreateStep('details');
+      const current = els.createDialog?.dataset?.createStep || 'playbook';
+      const idx = BUILDER_STEPS.indexOf(current);
+      if (idx >= 0 && idx < BUILDER_STEPS.length - 1) {
+        setCreateStep(BUILDER_STEPS[idx + 1]);
+      }
     });
   }
 
@@ -5555,7 +5950,7 @@ function wireEvents() {
   if (els.editCharacter) {
     els.editCharacter.addEventListener('click', () => {
       setView('create');
-      setCreateStep('details');
+      setCreateStep('identity');
     });
   }
 
@@ -5564,6 +5959,8 @@ function wireEvents() {
       if (!gameData) return;
       const msg = validateCreation();
       if (msg) {
+        const firstIncomplete = getCreationChecklistItems().find((item) => !item.done);
+        if (firstIncomplete) setCreateStep(firstIncomplete.step);
         showToast(msg);
         return;
       }
@@ -5571,38 +5968,43 @@ function wireEvents() {
     });
   }
 
-  els.characterName.addEventListener('change', () => {
-    state.characterName = els.characterName.value;
-    saveStateToStorage();
-  });
+  const bindTextAutosave = (el, onValue, { afterChange } = {}) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      onValue(el.value);
+      scheduleAutosave();
+    });
+    el.addEventListener('change', () => {
+      onValue(el.value);
+      saveStateToStorage();
+      afterChange?.();
+    });
+  };
 
-  els.heroName.addEventListener('change', () => {
-    state.heroName = els.heroName.value;
-    saveStateToStorage();
+  bindTextAutosave(els.characterName, (val) => {
+    state.characterName = val;
+    const heroEl = document.getElementById('sheetHeroName');
+    if (heroEl) heroEl.textContent = state.heroName || state.characterName || 'Unnamed Hero';
   });
-
-  els.realName.addEventListener('change', () => {
-    state.realName = els.realName.value;
-    saveStateToStorage();
+  bindTextAutosave(els.heroName, (val) => {
+    state.heroName = val;
+    const heroEl = document.getElementById('sheetHeroName');
+    if (heroEl) heroEl.textContent = state.heroName || state.characterName || 'Unnamed Hero';
   });
-
-  els.look.addEventListener('change', () => {
-    state.look = els.look.value;
-    saveStateToStorage();
+  bindTextAutosave(els.realName, (val) => {
+    state.realName = val;
+    const realEl = document.getElementById('sheetRealName');
+    if (realEl) realEl.textContent = val.trim() || '—';
   });
-
-  els.abilitiesText.addEventListener('change', () => {
-    state.abilitiesText = els.abilitiesText.value;
-    saveStateToStorage();
-  });
+  bindTextAutosave(els.look, (val) => { state.look = val; });
+  bindTextAutosave(els.abilitiesText, (val) => { state.abilitiesText = val; }, { afterChange: doRenderBuilderUi });
 
   const wireBackstory = (idx, el) => {
-    el.addEventListener('change', () => {
+    bindTextAutosave(el, (val) => {
       const next = Array.isArray(state.backstoryAnswers) ? [...state.backstoryAnswers] : ['', '', '', '', ''];
       while (next.length < 5) next.push('');
-      next[idx] = el.value;
+      next[idx] = val;
       state.backstoryAnswers = next.slice(0, 5);
-      saveStateToStorage();
     });
   };
   wireBackstory(0, els.backstory1);
@@ -5611,25 +6013,12 @@ function wireEvents() {
   wireBackstory(3, els.backstory4);
   wireBackstory(4, els.backstory5);
 
-  els.teamHistory.addEventListener('change', () => {
-    state.teamHistory = els.teamHistory.value;
-    saveStateToStorage();
-  });
+  bindTextAutosave(els.teamHistory, (val) => { state.teamHistory = val; });
+  bindTextAutosave(els.relationshipsText, (val) => { state.relationshipsText = val; });
+  bindTextAutosave(els.influenceNotes, (val) => { state.influenceNotes = val; });
+  bindTextAutosave(els.notes, (val) => { state.notes = val; });
 
-  els.relationshipsText.addEventListener('change', () => {
-    state.relationshipsText = els.relationshipsText.value;
-    saveStateToStorage();
-  });
-
-  els.influenceNotes.addEventListener('change', () => {
-    state.influenceNotes = els.influenceNotes.value;
-    saveStateToStorage();
-  });
-
-  els.notes.addEventListener('change', () => {
-    state.notes = els.notes.value;
-    saveStateToStorage();
-  });
+  window.addEventListener('beforeunload', flushPendingAutosave);
 
   els.playbook.addEventListener('change', () => {
     state.playbook = els.playbook.value;
@@ -5678,85 +6067,58 @@ function wireEvents() {
 
   els.exportCharacter.addEventListener('click', exportCharacter);
 
-  const radios = Array.from(document.querySelectorAll('input[name="diceMode"]'));
-  for (const r of radios) {
-    r.addEventListener('change', () => {
-      state.diceMode = r.value === 'manual' ? 'manual' : 'virtual';
+  const syncForward = ({ save = false } = {}) => {
+    const next = Number(els.forward?.value || 0) || 0;
+    state.forwardMod = next;
+    if (save) {
+      els.forward.value = String(next);
       saveStateToStorage();
-      renderDiceMode();
-    });
+    }
+    renderPreRoll();
+  };
+  if (els.forward) {
+    els.forward.addEventListener('input', () => syncForward({ save: false }));
+    els.forward.addEventListener('change', () => syncForward({ save: true }));
   }
 
-  els.actionSelector.addEventListener('change', () => {
+  const syncOngoing = ({ save = false } = {}) => {
+    const next = Number(els.ongoingMod?.value || 0) || 0;
+    state.ongoingMod = next;
+    if (save) {
+      els.ongoingMod.value = String(next);
+      saveStateToStorage();
+    }
     renderPreRoll();
-  });
-
-  els.forward.addEventListener('change', () => {
-    state.forwardMod = Number(els.forward.value || 0) || 0;
-    els.forward.value = String(state.forwardMod);
-    saveStateToStorage();
-    renderPreRoll();
-  });
-  els.spendTeam.addEventListener('change', renderPreRoll);
-  if (els.teamSpendPlus2) els.teamSpendPlus2.addEventListener('change', renderPreRoll);
-  if (els.bullHeartOngoing) els.bullHeartOngoing.addEventListener('change', renderPreRoll);
-  els.otherMod.addEventListener('change', renderPreRoll);
-
+  };
   if (els.ongoingMod) {
-    els.ongoingMod.addEventListener('change', () => {
-      state.ongoingMod = Number(els.ongoingMod.value || 0) || 0;
-      els.ongoingMod.value = String(state.ongoingMod);
+    els.ongoingMod.addEventListener('input', () => syncOngoing({ save: false }));
+    els.ongoingMod.addEventListener('change', () => syncOngoing({ save: true }));
+  }
+
+  if (els.bullHeartOngoing) els.bullHeartOngoing.addEventListener('change', renderPreRoll);
+  if (els.otherMod) {
+    els.otherMod.addEventListener('input', renderPreRoll);
+    els.otherMod.addEventListener('change', renderPreRoll);
+  }
+
+  if (els.teamPool) {
+    els.teamPool.addEventListener('change', () => {
+      state.teamPool = Math.max(0, Number(els.teamPool.value || 0) || 0);
+      els.teamPool.value = String(state.teamPool);
       saveStateToStorage();
       renderPreRoll();
     });
   }
-
-  els.teamPool.addEventListener('change', () => {
-    state.teamPool = Math.max(0, Number(els.teamPool.value || 0) || 0);
-    els.teamPool.value = String(state.teamPool);
-    saveStateToStorage();
-    renderPreRoll();
-  });
-
-  els.rollVirtual.addEventListener('click', () => {
-    const r = roll2d6();
-    resolveRoll({
-      diceSum: r.sum,
-      diceDetailText: `2d6(${r.d1}+${r.d2})=${r.sum}`,
-      d1: r.d1,
-      d2: r.d2,
-    });
-  });
-
-  els.rollManual.addEventListener('click', () => {
-    const total = normalizeManualDiceTotal(els.manualDiceTotal.value);
-    if (total == null) {
-      showToast('Enter a valid 2d6 total from 2 to 12.');
-      return;
-    }
-    resolveRoll({
-      diceSum: total,
-      diceDetailText: `Physical 2d6 total=${total}`,
-    });
-  });
 }
 
 async function init() {
   // Default to home to avoid a flash of the full dashboard.
   setView('home', { updateHash: false, render: false });
-  updateSessionUi();
 
   setStatus('Loading game data...');
   loadStateFromStorage();
   loadUiPrefs();
   wireLayoutEvents();
-
-  try {
-    await initIdentity();
-  } catch (error) {
-    console.error('Identity init failed', error);
-  }
-  updateSessionUi();
 
   try {
     const resp = await fetch('./masks_game_data.json', { cache: 'no-store' });
@@ -5807,7 +6169,7 @@ async function init() {
     showToast,
   });
 
-  setStatus('Ready.');
+  if (characterLibrary) setStatus('Ready.');
   wireEvents();
   renderAll();
 

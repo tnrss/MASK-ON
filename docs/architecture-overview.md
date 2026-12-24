@@ -1,41 +1,26 @@
 # Architecture Overview
 
-MASK-ON is a local-first browser app built with static HTML, CSS, and ES modules.
+MASK-ON is a 100% local, offline-first browser app built with static HTML, CSS, and ES modules for in-person tabletop play.
 
 ## Runtime Layers
 
-1. Entry and orchestration
-- app.js initializes data, binds events, coordinates rendering, and owns view transitions.
-
-2. Domain constants
-- constants.js defines labels, moves metadata, playbook prompts, and UI constants.
-
-3. Runtime data and state modules
-- data.js owns loaded masks_game_data.json in module scope.
-- state.js defines canonical character state shape, defaults, and normalization utilities.
-
-4. Mechanics and roll logic
-- mechanics.js provides reusable utility helpers.
-- roll.js contains move lookup and roll modifier calculations.
-
-5. UI modules
-- ui/rules-reference.js renders Rules and GM reference panels.
-- ui/playbook-edge.js renders playbook-specific trackers and controls.
-- ui/roll-panel.js renders pre-roll/roll-resolution interactions.
-- ui/gm-tools.js renders GM tracking tools.
-- ui/context.js provides callback/context wiring for UI modules.
-
-## Current Consolidation Status
-
-- rules-reference module is integrated.
-- data module ownership is integrated for gameData.
-- state/roll/ui modules are present but not yet fully wired as the single source of truth across app.js.
-
-## Guiding Refactor Rule
-
-Each concern should have one canonical owner:
-- game data: data.js
-- mutable state + normalization: state.js
-- roll math: roll.js
-- cross-cutting helpers: mechanics.js
-- panel renderers: ui/* modules
+1. **Entry & Orchestration**
+   - `app.js` initializes game data, binds events, manages debounced local autosave, coordinates view transitions (`home`, `create`, `play`, `gm`), and renders the interactive Playbook Spread and live `2d6 +X` move modifier cards.
+2. **Domain Constants & Playbook Definitions**
+   - `constants.js` defines Labels, canonical Special/Playbook moves, Label overrides, playbook metadata (`PLAYBOOK_METADATA`), tailored backstory/narrative prompts, advancements, and GM catalogs.
+   - `playbook-sheet.js` defines per-playbook custom fields and Joined partner-move helpers.
+3. **Runtime Data & State Modules**
+   - `data.js` owns loaded `masks_game_data.json` in module scope.
+   - `state.js` defines canonical character state shape, defaults, Adult Move slot helpers, and normalization utilities (`sanitizeExternalState`, `ensurePlaybookDataDefaults`).
+   - `character-library.js` manages multi-character localStorage persistence and cross-tab conflict detection.
+   - `character-pdf.js` generates clean, playbook-scoped printable PDF snapshots locally.
+4. **Mechanics & Modifier Logic**
+   - `mechanics.js` provides pure helpers (Label shift planning, Potential marking, clamping).
+   - `roll.js` owns move lookup (`getMoveById`), shared Label override resolution (`getLabelOverrideInfo`, `getActiveLabelForMove`), and live modifier computation (`getRollContext`).
+   - `sheet-moves.js` resolves selected, borrowed, and Joined partner moves for sheet display.
+5. **UI Modules (`ui/`)**
+   - `ui/character-builder.js` renders the 5-step Guided Character Builder (Playbook Gallery, Ability suggestion chips, starting `+1` Label bonus, and creation progress checklist).
+   - `ui/playbook-spotlight.js` renders the pinned Playbook Resource strip on the Play tab for all 20 playbooks.
+   - `ui/rules-reference.js` renders the searchable Rules Reference (Basic, Special, Team, Influence, Conditions, End of Session, Adult) and GM reference panels.
+   - `ui/gm-tools.js` renders local GM villain, arc, hook, NPC, location, and Session 1 trackers.
+   - `ui/context.js` provides shared UI callback/element context wiring.

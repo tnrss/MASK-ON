@@ -1,20 +1,61 @@
 import { state } from './state.js';
 import { gameData } from './data.js';
-import { SPECIAL_MOVES, BASIC_MOVE_LABEL_OVERRIDES } from './constants.js';
+import {
+  SPECIAL_MOVES,
+  NOVA_BURN_MOVE,
+  INNOCENT_PATH_MOVES,
+  BASIC_MOVE_LABEL_OVERRIDES,
+} from './constants.js';
 import { clampLabel } from './utils.js';
 import { getMarkedConditionCount } from './mechanics.js';
+import { joinedPartnerMoves } from './playbook-sheet.js';
+
+const CORE_LABEL_KEYS = ['danger', 'freak', 'savior', 'superior', 'mundane'];
+
+function hasSelectedMove(moveId, requiredPlaybookId = null) {
+  const inOwn = Array.isArray(state.selectedMoves)
+    && state.selectedMoves.includes(moveId)
+    && (!requiredPlaybookId || state.playbook === requiredPlaybookId);
+  if (inOwn) return true;
+  const inOther = Array.isArray(state.otherPlaybookMoves)
+    && state.otherPlaybookMoves.some((entry) => entry.moveId === moveId
+      && (!requiredPlaybookId || entry.playbookId === requiredPlaybookId));
+  return inOther;
+}
+
+function getProtegeMentorLabel(fieldKey) {
+  const raw = String(state.playbookFields?.the_protege?.[fieldKey] || '').trim().toLowerCase();
+  return CORE_LABEL_KEYS.includes(raw) ? raw : '';
+}
+
+function hasNovaFlare(flareId) {
+  if (state.playbook !== 'the_nova') return false;
+  return Array.isArray(state.nova?.flares)
+    && state.nova.flares.some((f) => f?.id === flareId && Boolean(f.checked));
+}
 
 export function getMoveNameById(moveId) {
   if (!gameData) return moveId;
   if (gameData.basic_moves?.[moveId]?.name) return gameData.basic_moves[moveId].name;
   if (moveId === 'reject_influence') return "Reject Someone's Influence";
   if (moveId === 'take_a_powerful_blow') return 'Take a Powerful Blow';
+  if (moveId === NOVA_BURN_MOVE.id) return NOVA_BURN_MOVE.name;
   return moveId;
 }
 
 export function getMoveById(actionId) {
   if (!actionId) return null;
   if (SPECIAL_MOVES[actionId]) return SPECIAL_MOVES[actionId];
+  if (actionId === NOVA_BURN_MOVE.id && state.playbook === 'the_nova') return NOVA_BURN_MOVE;
+
+  for (const pathMove of Object.values(INNOCENT_PATH_MOVES)) {
+    if (pathMove.id === actionId) return pathMove;
+  }
+
+  if (actionId.startsWith('joined::')) {
+    const move = joinedPartnerMoves(state, gameData).find((item) => item.id === actionId);
+    return move ? { ...move, sourceMoveId: actionId.split('::')[2], category: 'playbook' } : null;
+  }
 
   if (actionId.startsWith('other::')) {
     const [, playbookId, moveId] = actionId.split('::');
@@ -63,7 +104,7 @@ export function computeMoveBonuses(actionId) {
   const breakdown = [];
 
   // Delinquent: "I don't care what you think!" — +2 to Reject Influence.
-  if (actionId === 'reject_influence' && Array.isArray(state.selectedMoves) && state.selectedMoves.includes('i_dont_care_what_you_think')) {
+  if (actionId === 'reject_influence' && hasSelectedMove('i_dont_care_what_you_think')) {
     total += 2;
     breakdown.push({ value: 2, source: "I don't care what you think!" });
   }
@@ -72,6 +113,19 @@ export function computeMoveBonuses(actionId) {
   if (actionId === 'reject_influence' && state.playbook === 'the_nomad') {
     total -= 2;
     breakdown.push({ value: -2, source: 'Putting Down Roots' });
+  }
+
+  // Newborn: Damage — while Damaged is marked, take +1 to Take a Powerful Blow (higher is worse).
+  if (actionId === 'take_a_powerful_blow' && hasSelectedMove('damage') && Boolean(state.newborn?.damaged)) {
+    total += 1;
+    breakdown.push({ value: 1, source: 'Damaged' });
+  }
+
+  // Innocent: Spit in the Face — flat +2.
+  const move = getMoveById(actionId);
+  if (move?.flatBonus) {
+    total += Number(move.flatBonus);
+    breakdown.push({ value: Number(move.flatBonus), source: move.name });
   }
 
   return { total, breakdown };
@@ -120,56 +174,98 @@ export function computeOngoingBonuses() {
   return { total, breakdown };
 }
 
+export function getLabelOverrideInfo(move) {
+  if (!move) return { choices: ['none'], sources: [] };
+
+  if (move.id === 'take_a_powerful_blow' || move.id === NOVA_BURN_MOVE.id) {
+    return { choices: ['conditions_count'], sources: ['conditions'] };
+  }
+
+  if (move.id === 'fireside_chat' || move.sourceMoveId === 'fireside_chat') {
+    const label = getProtegeMentorLabel('embodies');
+    return { choices: [label || 'none'], sources: ['mentor'] };
+  }
+
+  const base = move.label || 'none';
+  const choices = [base];
+  const sources = [];
+
+  const addChoice = (labelKey, sourceName) => {
+    if (!labelKey) return;
+    if (!choices.includes(labelKey)) choices.push(labelKey);
+    if (sourceName && !sources.includes(sourceName)) sources.push(sourceName);
+  };
+
+  for (const o of BASIC_MOVE_LABEL_OVERRIDES) {
+    if (o.basicMoveId !== move.id) continue;
+    if (!hasSelectedMove(o.modifierMoveId, o.playbookId || null)) continue;
+    for (const choice of o.choices) addChoice(choice, o.modifierMoveId);
+  }
+
+  // Protégé dynamic mentor-label overrides
+  if (move.id === 'comfort_or_support' && hasSelectedMove('heroic_tradition')) {
+    const embodies = getProtegeMentorLabel('embodies');
+    if (embodies) addChoice(embodies, 'heroic_tradition');
+  }
+  if (move.id === 'directly_engage_a_threat' && hasSelectedMove('venting') && Boolean(state.conditions?.angry)) {
+    const denies = getProtegeMentorLabel('denies');
+    if (denies) addChoice(denies, 'venting');
+  }
+
+  // Nova Flare label overrides (spend 1 Burn)
+  if (move.id === 'directly_engage_a_threat' && hasNovaFlare('reality_storm')) {
+    addChoice('freak', 'flare:Reality storm (1 Burn)');
+  }
+  if (move.id === 'defend_someone' && hasNovaFlare('shielding')) {
+    addChoice('freak', 'flare:Shielding (1 Burn)');
+  }
+
+  // Bull's Heart role overrides
+  const bullRoles = Array.isArray(state.bull?.roles) ? state.bull.roles : [];
+  const bullHeartTarget = state.playbook === 'the_bull' && Boolean(state.bull?.heartTarget);
+  if (bullHeartTarget && bullRoles.includes('Defender') && move.id === 'defend_someone') {
+    addChoice('danger', "Bull's Heart: Defender");
+  }
+  if (bullHeartTarget && bullRoles.includes('Enabler') && move.id === 'provoke_someone') {
+    addChoice('danger', "Bull's Heart: Enabler");
+  }
+
+  // Soldier: when acting on orders, you can use Soldier instead of the normal label.
+  const canOfferSoldier = state.playbook === 'the_soldier'
+    && base !== 'none'
+    && base !== 'conditions_count'
+    && base !== 'soldier'
+    && move.id !== 'reject_influence';
+  if (canOfferSoldier) addChoice('soldier', 'soldier_override');
+
+  return { choices, sources };
+}
+
 export function getActiveLabelForMove(move) {
   if (!move) return { labelKey: 'none', source: 'none' };
 
-  if (move.id === 'take_a_powerful_blow') {
+  if (move.id === 'take_a_powerful_blow' || move.id === NOVA_BURN_MOVE.id) {
     return { labelKey: 'conditions_count', source: 'conditions' };
   }
 
-  if (move.id === 'reject_influence') {
-    return { labelKey: 'none', source: 'none' };
+  if (move.id === 'fireside_chat' || move.sourceMoveId === 'fireside_chat') {
+    const label = getProtegeMentorLabel('embodies');
+    return { labelKey: label || 'none', source: 'mentor' };
   }
 
-  const base = (move.category === 'playbook' && move.type === 'roll')
-    ? (move.label || 'none')
-    : (move.label || 'none');
-
-  const selectedMoveIds = [
-    ...(Array.isArray(state.selectedMoves) ? state.selectedMoves : []),
-    ...(Array.isArray(state.otherPlaybookMoves) ? state.otherPlaybookMoves.map((entry) => entry.moveId) : []),
-  ];
-  const overrides = BASIC_MOVE_LABEL_OVERRIDES.filter((o) => o.basicMoveId === move.id && selectedMoveIds.includes(o.modifierMoveId));
-
-  const bullRoles = Array.isArray(state.bull?.roles) ? state.bull.roles : [];
-  const bullHeartTarget = state.playbook === 'the_bull' && Boolean(state.bull?.heartTarget);
-
-  const bullDefenderRole = bullHeartTarget && bullRoles.includes('Defender') && move.id === 'defend_someone';
-  const bullEnablerRole = bullHeartTarget && bullRoles.includes('Enabler') && move.id === 'provoke_someone';
-
-  const bullChoices = (bullDefenderRole || bullEnablerRole) ? [base, 'danger'] : [];
-
-  const baseChoices = overrides.length
-    ? Array.from(new Set(overrides.flatMap((o) => o.choices)))
-    : (bullChoices.length ? Array.from(new Set(bullChoices.filter((x) => x && x !== 'none'))) : [base]);
-
-  const choices = [...baseChoices];
-
-  // Soldier: when acting on orders, you can use Soldier instead of the normal label.
-  const canOfferSoldier = state.playbook === 'the_soldier' && base !== 'none' && base !== 'soldier';
-  if (canOfferSoldier && !choices.includes('soldier')) choices.push('soldier');
+  const base = move.label || 'none';
+  const { choices, sources } = getLabelOverrideInfo(move);
 
   const picked = state.labelChoiceByBasicMove?.[move.id];
   const labelKey = choices.includes(picked) ? picked : choices[0];
 
-  if (labelKey === 'soldier' && canOfferSoldier) return { labelKey, source: 'soldier_override' };
-  if (overrides.length) {
-    const src = overrides.map((o) => o.modifierMoveId).join('+');
-    return { labelKey, source: labelKey === base ? 'base' : `move:${src}` };
+  if (labelKey === 'soldier' && state.playbook === 'the_soldier' && base !== 'soldier') {
+    return { labelKey, source: 'soldier_override' };
   }
-  if (bullDefenderRole) return { labelKey, source: labelKey === base ? 'base' : 'bull:heart_defender' };
-  if (bullEnablerRole) return { labelKey, source: labelKey === base ? 'base' : 'bull:heart_enabler' };
-  return { labelKey, source: 'base' };
+  if (labelKey !== base && sources.length) {
+    return { labelKey, source: `move:${sources.join('+')}` };
+  }
+  return { labelKey, source: labelKey === 'none' ? 'none' : 'base' };
 }
 
 export function getRollContext(actionId, {
@@ -177,6 +273,7 @@ export function getRollContext(actionId, {
   manualOngoing = state.ongoingMod,
   otherMod = 0,
   bullHeartBonus = 0,
+  hasInfluenceOverTarget = false,
   teamPool = state.teamPool,
   wantSpendTeam = false,
   wantPlus2 = false,
@@ -197,10 +294,11 @@ export function getRollContext(actionId, {
   const ongoing = normalizedManualOngoing + ongoingInfo.total;
   const normalizedOtherMod = Number(otherMod) || 0;
   const normalizedBullHeartBonus = Number(bullHeartBonus) || 0;
+  const influenceBonus = Boolean(hasInfluenceOverTarget) && actionId !== 'take_a_powerful_blow' && actionId !== NOVA_BURN_MOVE.id ? 1 : 0;
   const normalizedTeamPool = Math.max(0, Number(teamPool) || 0);
 
-  const hasTroublemaker = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('troublemaker');
-  const hasWontLetYouDown = Array.isArray(state.selectedMoves) && state.selectedMoves.includes('wont_let_you_down');
+  const hasTroublemaker = hasSelectedMove('troublemaker');
+  const hasWontLetYouDown = hasSelectedMove('wont_let_you_down');
   const usePlus2 = Boolean(wantPlus2) && (hasTroublemaker || hasWontLetYouDown);
   const desiredTeamBonus = usePlus2 ? 2 : 1;
   const teamCost = usePlus2 && hasWontLetYouDown && !hasTroublemaker ? 2 : 1;
@@ -214,6 +312,7 @@ export function getRollContext(actionId, {
     + normalizedForward
     + teamBonus
     + normalizedBullHeartBonus
+    + influenceBonus
     + normalizedOtherMod;
 
   return {
@@ -229,6 +328,8 @@ export function getRollContext(actionId, {
     ongoing,
     otherMod: normalizedOtherMod,
     bullHeartBonus: normalizedBullHeartBonus,
+    influenceBonus,
+    hasInfluenceOverTarget: Boolean(hasInfluenceOverTarget),
     teamPool: normalizedTeamPool,
     wantSpendTeam: Boolean(wantSpendTeam),
     desiredTeamBonus,
@@ -251,7 +352,12 @@ export function tierForTotal(n) {
   return '6-';
 }
 
-export function badgeForTier(tier) {
+export function badgeForTier(tier, { inverted = false } = {}) {
+  if (inverted) {
+    if (tier === '10+') return { cls: 'bad', text: '10+ (Severe)' };
+    if (tier === '7-9') return { cls: 'warn', text: '7–9 (Glancing)' };
+    return { cls: 'good', text: '6 or less (Stand Strong)' };
+  }
   if (tier === '10+') return { cls: 'good', text: '10+' };
   if (tier === '7-9') return { cls: 'warn', text: '7–9' };
   return { cls: 'bad', text: '6 or less' };

@@ -20,6 +20,7 @@ import {
   SCION_RESPECT_ROLES,
 } from './constants.js';
 import { clampLabel, isPlainObject } from './utils.js';
+import { normalizePlaybookFields, JOINED_PARTNER_PLAYBOOKS } from './playbook-sheet.js';
 
 // --- GM entity factories ---
 export function makeGmId(prefix) {
@@ -127,6 +128,7 @@ export let state = {
   },
   selectedMoves: [],
   otherPlaybookMoves: [],
+  unlockedAdultMoves: [],
   notes: '',
   diceMode: 'virtual',
   teamPool: 0,
@@ -149,6 +151,7 @@ export let state = {
 
   // Playbook edge-case state
   creation: { playbookId: '', addOneLabel: 'danger', addOneDone: true },
+  playbookFields: {},
   beacon: { activeDriveIds: [], struckDriveIds: [], strikeReward: 'potential' },
 
   brain: { shameType: '', amendsMade: false },
@@ -166,16 +169,42 @@ export let state = {
     notes: '',
     futureStudiesActive: false,
   },
-  innocent: { futureSelf: '' },
+  innocent: {
+    timePeriod: 'gold_generation',
+    futureSelf: '',
+    futureSteps: [],
+    struckSteps: [],
+    pathReplacements: [],
+    isNpcAntagonist: false,
+  },
   janus: {
     secretIdentity: '',
     obligations: [{ name: '', boxes: [false, false, false, false] }, { name: '', boxes: [false, false, false, false] }, { name: '', boxes: [false, false, false, false] }],
     gameFaceActive: false,
   },
-  joined: { otherHalf: '', influence: 'more', copiedPartner: false, shifted: false },
+  joined: {
+    otherHalf: '',
+    influence: 'more',
+    copiedPartner: false,
+    shifted: false,
+    partnerPlaybook: '',
+    partnerMoves: [],
+    bonds: ['two_of_a_kind'],
+    distinctions: [],
+  },
 
   legacy: { name: '', members: ['', ''] },
-  newborn: { lessons: [{ mentor: '', lesson: '' }, { mentor: '', lesson: '' }, { mentor: '', lesson: '' }, { mentor: '', lesson: '' }] },
+  newborn: {
+    lessons: [
+      { mentor: '', text: '' },
+      { mentor: '', text: '' },
+      { mentor: '', text: '' },
+      { mentor: '', text: '' },
+    ],
+    creator: '',
+    creatorSupport: [false, false, false, false],
+    damaged: false,
+  },
 
   nova: { burn: 0, flares: [] },
   protege: { mentor: '', resources: [false, false, false, false, false] },
@@ -184,7 +213,7 @@ export let state = {
   soldier: { personalOngoing: false, resourcesOngoing: false },
 
   scion: { respectTracks: [] },
-  star: { audience: [] },
+  star: { audience: { loves: {}, advantages: [], demands: [] } },
 
   gm: {
     villains: [defaultVillain()],
@@ -202,15 +231,27 @@ export let state = {
 
 export const DEFAULT_STATE = JSON.parse(JSON.stringify(state));
 
+export function assertSupportedCharacterVersion(character) {
+  const version = Number(character?.version ?? 0);
+  if (Number.isFinite(version) && version > STATE_SCHEMA_VERSION) {
+    throw new Error(`Character schema v${version} is newer than supported v${STATE_SCHEMA_VERSION}.`);
+  }
+}
+
 // Allows app.js to reassign state (needed for loadStateFromStorage, importCharacterFile, resetCharacterState)
 export function setState(next) {
   state = next;
 }
 
+export function adultMoveSlots(target = state) {
+  const adult = target?.advancements?.adult;
+  if (!Array.isArray(adult)) return 0;
+  return Number(Boolean(adult[2])) + Number(Boolean(adult[3]));
+}
+
 export function hasAdultMoveAccess(target = state) {
   if (Boolean(target?.houseRulesAdultMoveOverride)) return true;
-  const adult = target?.advancements?.adult;
-  return Array.isArray(adult) && (Boolean(adult[2]) || Boolean(adult[3]));
+  return adultMoveSlots(target) > 0;
 }
 
 export function extraPlaybookMoveSlots(target = state) {
@@ -267,6 +308,9 @@ export function sanitizeExternalState(parsed) {
       .filter((entry) => entry.playbookId && entry.moveId)
       .slice(0, 2)
     : [];
+  next.unlockedAdultMoves = Array.isArray(parsed.unlockedAdultMoves)
+    ? Array.from(new Set(parsed.unlockedAdultMoves.filter((x) => typeof x === 'string' && x))).slice(0, 2)
+    : [];
 
   next.teamPool = Math.max(0, Math.floor(Number(parsed.teamPool ?? 0) || 0));
   next.ongoingMod = Number.isFinite(Number(parsed.ongoingMod)) ? Number(parsed.ongoingMod) : 0;
@@ -274,6 +318,7 @@ export function sanitizeExternalState(parsed) {
   next.playbook = typeof parsed.playbook === 'string' ? parsed.playbook : '';
   next.diceMode = parsed.diceMode === 'manual' ? 'manual' : 'virtual';
   next.labelChoiceByBasicMove = isPlainObject(parsed.labelChoiceByBasicMove) ? parsed.labelChoiceByBasicMove : {};
+  next.playbookFields = normalizePlaybookFields(parsed.playbookFields);
   next.rejectInfluenceTargetId = typeof parsed.rejectInfluenceTargetId === 'string' ? parsed.rejectInfluenceTargetId : '';
   next.rejectInfluenceTargetName = typeof parsed.rejectInfluenceTargetName === 'string' ? parsed.rejectInfluenceTargetName : '';
 
@@ -348,6 +393,9 @@ export function ensurePlaybookDataDefaults(target) {
     customText: (momentOfTruth.customText ?? '').toString(),
   };
   target.houseRulesAdultMoveOverride = Boolean(target.houseRulesAdultMoveOverride);
+  target.unlockedAdultMoves = Array.isArray(target.unlockedAdultMoves)
+    ? Array.from(new Set(target.unlockedAdultMoves.filter((x) => typeof x === 'string' && x))).slice(0, 2)
+    : [];
   const advancementChoices = target.advancementChoices && typeof target.advancementChoices === 'object' ? target.advancementChoices : {};
   target.advancementChoices = {
     labelLockApplied: Boolean(advancementChoices.labelLockApplied),
@@ -435,10 +483,13 @@ export function ensurePlaybookDataDefaults(target) {
   // Migrate legacy freeform drives -> activeDriveIds (best-effort text match)
   if (legacyDrives.length > 0 && target.beacon.activeDriveIds.length === 0 && target.beacon.struckDriveIds.length === 0) {
     const byLower = new Map(BEACON_DRIVES.map((d) => [d.text.toLowerCase(), d.id]));
+    const words = (text) => text.replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((word) => !['a', 'an', 'the'].includes(word)).join(' ');
+    const byWords = new Map(BEACON_DRIVES.map((d) => [words(d.id.replace(/_/g, ' ')), d.id]));
     const active = [];
     for (const item of legacyDrives) {
       if (!item.checked) continue;
-      const id = byLower.get((item.text || '').toLowerCase());
+      const text = (item.text || '').toLowerCase();
+      const id = byLower.get(text) || byWords.get(words(text));
       if (id && !active.includes(id)) active.push(id);
     }
     target.beacon.activeDriveIds = active.slice(0, 4);
@@ -559,8 +610,26 @@ export function ensurePlaybookDataDefaults(target) {
   };
   while (target.harbinger.connections.length < 4) target.harbinger.connections.push({ name: '', futureRole: '' });
 
-  target.innocent = { futureSelf: '', ...(target.innocent && typeof target.innocent === 'object' ? target.innocent : {}) };
-  target.innocent.futureSelf = (target.innocent.futureSelf ?? '').toString();
+  const legacyInnocent = target.innocent && typeof target.innocent === 'object' ? target.innocent : {};
+  const validPeriods = new Set(['gold_generation', 'silver_generation', 'bronze_generation']);
+  const futureSteps = Array.isArray(legacyInnocent.futureSteps)
+    ? Array.from(new Set(legacyInnocent.futureSteps.filter((k) => typeof k === 'string' && k))).slice(0, 5)
+    : [];
+  const futureStepSet = new Set(futureSteps);
+  const struckSteps = Array.isArray(legacyInnocent.struckSteps)
+    ? Array.from(new Set(legacyInnocent.struckSteps.filter((k) => typeof k === 'string' && futureStepSet.has(k))))
+    : [];
+  const pathReplacements = Array.isArray(legacyInnocent.pathReplacements)
+    ? Array.from(new Set(legacyInnocent.pathReplacements.filter((k) => typeof k === 'string' && k)))
+    : [];
+  target.innocent = {
+    timePeriod: validPeriods.has(legacyInnocent.timePeriod) ? legacyInnocent.timePeriod : 'gold_generation',
+    futureSelf: (legacyInnocent.futureSelf ?? '').toString(),
+    futureSteps,
+    struckSteps,
+    pathReplacements,
+    isNpcAntagonist: Boolean(legacyInnocent.isNpcAntagonist),
+  };
 
   const normalizeBoxes4 = (boxes) => {
     if (!Array.isArray(boxes)) return [false, false, false, false];
@@ -594,6 +663,16 @@ export function ensurePlaybookDataDefaults(target) {
   target.joined.influence = target.joined.influence === 'less' ? 'less' : 'more';
   target.joined.copiedPartner = Boolean(target.joined.copiedPartner);
   target.joined.shifted = Boolean(target.joined.shifted);
+  target.joined.partnerPlaybook = JOINED_PARTNER_PLAYBOOKS.includes(target.joined.partnerPlaybook) ? target.joined.partnerPlaybook : '';
+  target.joined.partnerMoves = Array.isArray(target.joined.partnerMoves)
+    ? [...new Set(target.joined.partnerMoves.filter((id) => typeof id === 'string'))].slice(0, 2) : [];
+  const rawBonds = Array.isArray(target.joined.bonds)
+    ? target.joined.bonds.filter((k) => typeof k === 'string' && k)
+    : [];
+  target.joined.bonds = Array.from(new Set(['two_of_a_kind', ...rawBonds]));
+  target.joined.distinctions = Array.isArray(target.joined.distinctions)
+    ? Array.from(new Set(target.joined.distinctions.filter((k) => typeof k === 'string' && k)))
+    : [];
 
   // Legacy (playbook): Legacy track
   const legacyLegacy = target.legacy && typeof target.legacy === 'object' ? target.legacy : {};
@@ -605,16 +684,25 @@ export function ensurePlaybookDataDefaults(target) {
   };
   while (target.legacy.members.length < 2) target.legacy.members.push('');
 
-  // Newborn: Lessons (4 fixed slots)
+  // Newborn: Lessons (4 fixed slots), Creator, Creator Support, Damaged condition
   const legacyNewborn = target.newborn && typeof target.newborn === 'object' ? target.newborn : {};
   const rawLessons = Array.isArray(legacyNewborn.lessons) ? legacyNewborn.lessons : [];
+  const rawSupport = Array.isArray(legacyNewborn.creatorSupport) ? legacyNewborn.creatorSupport : [];
+  const creatorSupport = [0, 1, 2, 3].map((i) => Boolean(rawSupport[i]));
 
   target.newborn = {
     lessons: rawLessons
       .slice(0, 4)
-      .map((x) => ({ mentor: (x?.mentor ?? x?.teacher ?? '').toString(), lesson: (x?.lesson ?? '').toString() })),
+      .map((x) => {
+        if (typeof x === 'string') return { mentor: '', text: x };
+        const text = (x?.text ?? x?.lesson ?? '').toString();
+        return { mentor: (x?.mentor ?? x?.teacher ?? '').toString(), text };
+      }),
+    creator: (legacyNewborn.creator ?? '').toString(),
+    creatorSupport,
+    damaged: Boolean(legacyNewborn.damaged),
   };
-  while (target.newborn.lessons.length < 4) target.newborn.lessons.push({ mentor: '', lesson: '' });
+  while (target.newborn.lessons.length < 4) target.newborn.lessons.push({ mentor: '', text: '' });
 
   // Nova: Burn & Flares (fixed flare list, choose 4)
   const legacyNova = target.nova && typeof target.nova === 'object' ? target.nova : {};
@@ -718,8 +806,27 @@ export function ensurePlaybookDataDefaults(target) {
 
   target.scion = { respectTracks: outTracks };
 
-  target.star = { audience: [], ...(target.star && typeof target.star === 'object' ? target.star : {}) };
-  target.star.audience = normalizeChecklist(target.star.audience);
+  // Star: Audience (loves map, up to 2 advantages, up to 2 demands)
+  const legacyStar = target.star && typeof target.star === 'object' ? target.star : {};
+  const rawAudience = legacyStar.audience && typeof legacyStar.audience === 'object' && !Array.isArray(legacyStar.audience)
+    ? legacyStar.audience
+    : {};
+  const rawLoves = rawAudience.loves && typeof rawAudience.loves === 'object' && !Array.isArray(rawAudience.loves)
+    ? rawAudience.loves
+    : {};
+  const loves = {};
+  for (const [k, v] of Object.entries(rawLoves)) {
+    if (v) loves[k] = true;
+  }
+  const advantages = Array.isArray(rawAudience.advantages)
+    ? Array.from(new Set(rawAudience.advantages.filter((k) => typeof k === 'string' && k))).slice(0, 2)
+    : [];
+  const demands = Array.isArray(rawAudience.demands)
+    ? Array.from(new Set(rawAudience.demands.filter((k) => typeof k === 'string' && k))).slice(0, 2)
+    : [];
+  target.star = {
+    audience: { loves, advantages, demands },
+  };
 
   // More legacy field migrations
   if (typeof target.bullLove === 'string' && !target.bull.love) target.bull.love = target.bullLove;

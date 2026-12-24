@@ -56,6 +56,12 @@ export function applyRejectInfluenceOutcome(targetState, choice, { targetId, con
     targetState.forwardMod = (Number(targetState.forwardMod) || 0) + 1;
     return true;
   }
+  if (choice === 'mark_potential') {
+    const result = markPotentialTrack(targetState.potentialTrack);
+    if (!result.didMark) return false;
+    targetState.potentialTrack = result.track;
+    return true;
+  }
   if (choice === 'clear_condition' && targetState.conditions?.[conditionKey]) {
     targetState.conditions[conditionKey] = false;
     return true;
@@ -69,6 +75,14 @@ export function applyRejectInfluenceOutcome(targetState, choice, { targetId, con
     const next = entries.filter((entry) => entry.id !== targetId);
     if (next.length === entries.length) return false;
     targetState.influenceOverMe = next;
+    return true;
+  }
+  if (choice === 'cancel_and_forward') {
+    if (targetId) {
+      const entries = Array.isArray(targetState.influenceOverMe) ? targetState.influenceOverMe : [];
+      targetState.influenceOverMe = entries.filter((entry) => entry.id !== targetId);
+    }
+    targetState.forwardMod = (Number(targetState.forwardMod) || 0) + 1;
     return true;
   }
   return false;

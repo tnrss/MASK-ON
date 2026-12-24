@@ -334,10 +334,200 @@ export const GM_HARD_MOVES = [
 ];
 
 export const PLAYBOOK_ADVANCEMENT_EXTRAS = {
+  the_beacon: [
+    'Cross off a Drive from your list and gain its reward',
+    'Get a new piece of signature gear or upgrade an existing one',
+  ],
+  the_brain: [
+    'Take a new Sanctuary or lab upgrade for your inventions',
+    'Resolve a major piece of your Shame with the table',
+  ],
   the_bull: [
     "Choose another two roles for The Bull's Heart",
     'Add +1 to any two Labels',
   ],
+  the_delinquent: [
+    'Add +1 to any Label (max +3)',
+  ],
+  the_doomed: [
+    'Get a new Sanctuary feature or remove a Sanctuary downside',
+    'Clear a Doomsign or unlock a custom Doomsign',
+  ],
+  the_harbinger: [
+    'Add a new future Connection or resolve an existing one',
+  ],
+  the_innocent: [
+    'Circle or cross off a Future Self step on your own terms',
+  ],
+  the_janus: [
+    'Take a new Obligation or permanently resolve an existing Obligation',
+  ],
+  the_joined: [
+    'Take another Bond with your other half',
+    'Take another move from your other half’s playbook',
+  ],
+  the_legacy: [
+    'Add a new member to your Legacy',
+    'Take the Sanctuary or Mentor resource tied to your Legacy',
+  ],
+  the_newborn: [
+    'Cross off a Lesson and rewrite what you believe',
+    'Gain a new Creator Support option',
+  ],
+  the_nomad: [
+    'Increase or shift your Putting Down Roots limit with the table',
+  ],
+  the_nova: [
+    'Unlock three new flares',
+    'Unlock three new flares',
+    "Take The Bull's Heart from The Bull playbook",
+  ],
+  the_outsider: [
+    'Add a new strength or remove a weakness on your vehicle/craft',
+  ],
+  the_protege: [
+    'Choose another Resource provided by your Mentor',
+    'Shift which Label your Mentor embodies or denies',
+  ],
+  the_reformed: [
+    'Clear two boxes of Obligation or add a new former-life contact',
+  ],
+  the_scion: [
+    'Add a new Respect target or shift your Lineage bond',
+  ],
+  the_soldier: [
+    'Add +1 to your Soldier Label (max +3)',
+    'Upgrade your A.E.G.I.S. clearance or mission resources',
+  ],
+  the_star: [
+    'Choose a new Audience advantage or drop an Audience demand',
+  ],
+  the_transformed: [
+    'Gain a new manifestation of your monstrous form',
+  ],
+};
+
+export const PLAYBOOK_METADATA = {
+  the_beacon: {
+    source: 'Core Rules',
+    signature: 'Drives (20-item hero bucket list)',
+    tagline: 'An ordinary teen without grand powers, driven by sheer heart and a checklist of daring heroic moments.',
+    abilities: ['Bow & trick arrows', 'Swords', 'Camouflage & stealth', 'Martial arts', 'Phasing', 'Acrobatics'],
+  },
+  the_bull: {
+    source: 'Core Rules',
+    signature: "The Bull's Heart (Love & Rival)",
+    tagline: 'A living weapon forged by someone else’s cruelty, fiercely loyal to their Love and provoked by their Rival.',
+    abilities: ['Superhuman physique', 'Flaming weaponry', 'Impossibly sharp weapons', 'Tactile telekinesis', 'Leaping', 'Enhanced senses'],
+  },
+  the_delinquent: {
+    source: 'Core Rules',
+    signature: 'Rule-breaking & Trickery',
+    tagline: 'A rebellious troublemaker who bends rules, needles authority, and refuses to be boxed in.',
+    abilities: ['Teleportation', 'Illusions', 'Gadgetry & hacking', 'Psychic weapons', 'Power negation'],
+  },
+  the_doomed: {
+    source: 'Core Rules',
+    signature: 'Doom Track, Doomsigns & Sanctuary',
+    tagline: 'Marked by an approaching fate and a sworn nemesis, tapping dangerous power as the clock ticks down.',
+    abilities: ['Telekinesis & telepathy', 'Hexes & curses', 'Memory manipulation', 'Vitality absorption'],
+  },
+  the_janus: {
+    source: 'Core Rules',
+    signature: 'Secret Identity & Obligations',
+    tagline: 'A masked teen juggling heroic rescues with homework, family duties, and civilian stress.',
+    abilities: ['Acrobatics / parkour', 'Bone-crushing strength', 'Impossible mobility', 'Signature weapon', 'Preternatural senses', 'Substance mimicking'],
+  },
+  the_legacy: {
+    source: 'Core Rules',
+    signature: 'Legacy Family Mantle',
+    tagline: 'The newest heir to a famous heroic dynasty, balancing pride in the name against finding their own voice.',
+    abilities: ['Super strength', 'Flying', 'Laser beams', 'Golden lasso', 'Sonic blasts', 'Martial arts'],
+  },
+  the_nova: {
+    source: 'Core Rules',
+    signature: 'Burn & Reality-Warping Flares',
+    tagline: 'A walking powerhouse with awe-inspiring abilities who struggles not to lose control and hurt people.',
+    abilities: ['Telekinesis & telepathy', 'Sorcery', 'Biokinesis', 'Elemental control', 'Gravity manipulation', 'Cosmic energies'],
+  },
+  the_outsider: {
+    source: 'Core Rules',
+    signature: 'Alien Origin & Belonging',
+    tagline: 'A visitor from another world or dimension trying to understand Earth while missing—or escaping—home.',
+    abilities: ['Flight', 'Telepathy', 'Shapeshifting', 'Super-intellect', 'Alien weaponry', 'Alien physiology'],
+  },
+  the_protege: {
+    source: 'Core Rules',
+    signature: 'Mentor & Shared Resources',
+    tagline: 'Trained by an iconic adult hero, torn between honoring their mentor’s lessons and stepping out of their shadow.',
+    abilities: ['Hacker', 'Martial arts', 'Body reading', 'Gadgets', 'Stealth', 'Intimidation'],
+  },
+  the_transformed: {
+    source: 'Core Rules',
+    signature: 'Monstrous Form & Identity',
+    tagline: 'Changed permanently into something visibly inhuman, wrestling with fear, isolation, and acceptance.',
+    abilities: ['Impenetrable armor', 'Superhuman senses', 'Monstrous strength', 'Plant / animal control', 'Toxic biology'],
+  },
+  the_innocent: {
+    source: 'Halcyon City Herald',
+    signature: 'Future Self & Dark Path',
+    tagline: 'A bright-eyed young hero pulled forward in time, confronting the jaded person they might become.',
+    abilities: ['Super strength', 'Force fields', 'Energy projection', 'Teleportation', 'Emotion control'],
+  },
+  the_joined: {
+    source: 'Halcyon City Herald',
+    signature: 'Shared Partner & Bonds',
+    tagline: 'One half of an inseparable heroic duo, mirroring a teammate while discovering where one ends and the other begins.',
+    abilities: ['Shared signature power', 'Shapeshifting', 'Teleportation', 'Illusions', 'Synchronized combat'],
+  },
+  the_newborn: {
+    source: 'Halcyon City Herald',
+    signature: 'Blank Slate & Lessons',
+    tagline: 'Newly created and still piecing together what humanity, morality, and friendship even mean.',
+    abilities: ['Super strength', 'Energy blasts', 'Elemental control', 'Perfect mimicry', 'Indestructible armor'],
+  },
+  the_reformed: {
+    source: 'Halcyon City Herald',
+    signature: 'Criminal Past & Obligations',
+    tagline: 'A former young villain trying to turn over a new leaf while old associates keep calling in favors.',
+    abilities: ['Ferromagnetic control', 'Telepathy / mind control', 'Plant control', 'Darkness / shadow control', 'Weapons mastery', 'Venom / acid secretion'],
+  },
+  the_star: {
+    source: 'Halcyon City Herald',
+    signature: 'Celebrity Audience & Demands',
+    tagline: 'A charismatic spotlight hero adored by fans, balancing authentic heroics with public image and pressure.',
+    abilities: ['Sonic control', 'Light control', 'Body plasticity & stretching', 'Electrodynamic control', 'Strange wings', 'Flame control'],
+  },
+  the_harbinger: {
+    source: 'Unbound',
+    signature: 'Connecting the Dots (Future Roles)',
+    tagline: 'A time-displaced veteran from a ruined tomorrow, trying to steer present-day allies away from catastrophe.',
+    abilities: ['Super speed', 'Telepathy & telekinesis', 'Futuristic gadgets & implants', 'Optimized biology', 'Teleportation & portals', 'Energy absorption / redirection'],
+  },
+  the_nomad: {
+    source: 'Unbound',
+    signature: 'Putting Down Roots & Past Factions',
+    tagline: 'A hardened interdimensional wanderer used to traveling alone, cautiously learning whether to let anyone close.',
+    abilities: ['Forcefield projectors', 'Modular blaster', 'Anti-grav pack', 'Cloaking rig', 'Wearable ultraprocessor', 'Rift generator'],
+  },
+  the_scion: {
+    source: 'Unbound',
+    signature: 'Respect Tracks & Villainous Lineage',
+    tagline: 'The child of an infamous supervillain, fighting twice as hard to earn respect and escape their parent’s shadow.',
+    abilities: ['Martial prowess', 'Magical aptitude', 'Cosmic energies', 'Machine control', 'Regeneration', 'Electrokinesis', 'Seismic waves', 'Signature weapon / gadget'],
+  },
+  the_brain: {
+    source: 'A.E.G.I.S.',
+    signature: 'Your Shame & Amends',
+    tagline: 'A teen genius haunted by a catastrophic invention or mistake they created and must now make right.',
+    abilities: ['Prosthetic limbs', 'Advanced robotics', 'Cloaking devices', 'Hyper-hacked gear', 'Flying vehicle', 'Specialized weapon'],
+  },
+  the_soldier: {
+    source: 'A.E.G.I.S.',
+    signature: '6th Label (Soldier) & Agency Orders',
+    tagline: 'An A.E.G.I.S.-backed operative caught between chain-of-command loyalty and their teenage teammates.',
+    abilities: ['Energy blasts', 'Super speed', 'Enhanced strength', 'Advanced A.E.G.I.S. weaponry', 'Tactical shielding', 'Infiltration tech'],
+  },
 };
 
 export const PLAYBOOK_PDF_BY_ID = {
@@ -369,11 +559,12 @@ export const SPECIAL_MOVES = {
     name: 'Take a Powerful Blow',
     type: 'special',
     label: 'none',
-    description: 'Roll 2d6 plus the number of marked Conditions. This move does not use a Label.',
+    invertedTiers: true,
+    description: 'Roll 2d6 plus the number of marked Conditions (higher is worse). This move does not use a Label.',
     results: {
-      '10+': 'On a 10+, choose one consequence: lose control briefly, end up in a terrible position, take a powerful condition, be taken out of the fight, or mark a condition.',
-      '7-9': 'On a 7-9, choose two consequences: lose control briefly, end up in a terrible position, take a powerful condition, be taken out of the fight, or mark a condition.',
-      '6-': 'On a miss, choose three consequences from the list. The GM also makes a hard move.',
+      '10+': 'Severe blow — choose one:\n• Remove yourself from the situation (flee, pass out, etc.)\n• Lose control of yourself or your powers in a terrible way\n• Choose two options from the 7–9 list',
+      '7-9': 'Glancing blow — choose one:\n• Lash out verbally (provoke a teammate to foolhardy action or take advantage of your Influence to inflict a Condition)\n• Give ground; your opposition gets an opportunity\n• Struggle past the pain; mark two Conditions',
+      '6-': 'You stand strong! Mark Potential as normal, and say how you weather the blow.',
     },
   },
   reject_influence: {
@@ -381,57 +572,158 @@ export const SPECIAL_MOVES = {
     name: "Reject Someone's Influence",
     type: 'special',
     label: 'none',
-    description: 'Roll 2d6 with no Label modifier. If Insecure is marked, take -2.',
+    description: 'Roll 2d6 with no Label modifier. Take +1 if you have Influence over them; take -2 if Insecure is marked.',
     results: {
-      '10+': 'On a 10+, choose two: clear a Condition, take +1 forward against them, or cancel their Influence over you.',
-      '7-9': 'On a 7-9, choose one: clear a Condition, take +1 forward against them, or cancel their Influence over you.',
-      '6-': 'On a miss, their words hit hard. Mark a Condition and shift your Labels as the GM directs.',
+      '10+': 'You hold to yourself and tune them out. Choose two:\n• Clear a Condition or mark Potential by immediately acting to prove them wrong\n• Shift one Label up and one Label down, your choice\n• Cancel their Influence over you and take +1 forward against them',
+      '7-9': 'You hold to yourself and tune them out. Choose one:\n• Clear a Condition or mark Potential by immediately acting to prove them wrong\n• Shift one Label up and one Label down, your choice\n• Cancel their Influence over you and take +1 forward against them',
+      '6-': 'Their words hit hard. Mark a Condition, and the GM shifts your Labels.',
     },
   },
 };
 
-// A minimal, explicit map for a few common "replacement label" moves.
-// Each entry means: for basicMoveId, if selectedMoves includes modifierMoveId, offer a toggle.
+export const NOVA_BURN_MOVE = {
+  id: 'nova_charge_burn',
+  name: 'Charge Up Powers (Burn)',
+  type: 'roll',
+  category: 'playbook',
+  playbookId: 'the_nova',
+  label: 'conditions_count',
+  description: 'Roll 2d6 plus your currently marked Conditions to generate Burn for your Flares. Unspent Burn clears at the end of the scene.',
+  results: {
+    '10+': 'Hold 3 Burn.',
+    '7-9': 'Hold 3 Burn, and mark a Condition.',
+    '6-': 'Hold 2 Burn, and mark three Conditions.',
+  },
+};
+
+export const INNOCENT_PATH_MOVES = {
+  replace_comfort_or_support: {
+    id: 'innocent::cold_dismiss',
+    replaces: 'comfort_or_support',
+    name: 'Cold Dismiss (Replaces Comfort or Support)',
+    type: 'roll',
+    category: 'playbook',
+    label: 'mundane',
+    description: 'Coldly dismiss someone; roll + Mundane.',
+    results: {
+      '10+': 'They mark a Condition or leave you alone, their choice.',
+      '7-9': 'They mark a Condition or leave you alone, and they may also inflict a Condition on you.',
+      '6-': 'GM makes a hard move.',
+    },
+  },
+  replace_defend_someone: {
+    id: 'innocent::aggressive_defense',
+    replaces: 'defend_someone',
+    name: 'Aggressive Defense (Replaces Defend Someone)',
+    type: 'roll',
+    category: 'playbook',
+    label: 'savior',
+    description: 'Aggressively defend a large group or area; roll + Savior.',
+    results: {
+      '10+': 'Create an opportunity to press the attack, take +1 forward to pursue it, and keep collateral damage minimal.',
+      '7-9': 'Create an opportunity to press the attack and take +1 forward to pursue it, with significant collateral damage.',
+      '6-': 'GM makes a hard move.',
+    },
+  },
+  replace_provoke_someone: {
+    id: 'innocent::threaten',
+    replaces: 'provoke_someone',
+    name: 'Threaten (Replaces Provoke Someone)',
+    type: 'roll',
+    category: 'playbook',
+    label: 'superior',
+    description: 'Threaten someone to do what you want; roll + Superior.',
+    results: {
+      '10+': 'They either do it or are put at a significant disadvantage against you, and either way they mark a Condition of your choice.',
+      '7-9': 'They either do it or are put at a significant disadvantage against you, their choice.',
+      '6-': 'GM makes a hard move.',
+    },
+  },
+  replace_reject_influence: {
+    id: 'innocent::spit_in_the_face',
+    replaces: 'reject_influence',
+    name: "Spit in the Face (Replaces Reject Influence)",
+    type: 'roll',
+    category: 'playbook',
+    label: 'none',
+    flatBonus: 2,
+    description: 'Spit in the face of guidance or Influence; roll + 2.',
+    results: {
+      '10+': 'Take away their Influence over you or clear a Condition, your choice.',
+      '7-9': 'Take away their Influence over you or clear a Condition, and you both take a powerful blow from the intensity of your words.',
+      '6-': 'GM makes a hard move.',
+    },
+  },
+};
+
+// Explicit map for playbook moves that allow replacing the Label on a Basic or Special move.
+// Optional playbookId scopes overrides when two playbooks share a move id (e.g. not_so_different).
 export const BASIC_MOVE_LABEL_OVERRIDES = [
-  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'strike_a_blow', choices: ['danger', 'savior'] },
-  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'the_littlest_space_bandit', choices: ['danger', 'superior'] },
-  { basicMoveId: 'comfort_or_support', modifierMoveId: 'cmon_lucky', choices: ['mundane', 'savior'] },
-  { basicMoveId: 'comfort_or_support', modifierMoveId: 'tomorrows_golden_promise', choices: ['mundane', 'savior'] },
-  { basicMoveId: 'pierce_the_mask', modifierMoveId: 'straight_up_creepin', choices: ['mundane', 'freak'] },
-  { basicMoveId: 'pierce_the_mask', modifierMoveId: 'applied_history', choices: ['mundane', 'savior'] },
-  { basicMoveId: 'comfort_or_support', modifierMoveId: 'logical_angle', choices: ['mundane', 'superior'] },
+  // Beacon
+  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'suck_it_up', choices: ['danger', 'savior'] },
+  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'no_filter', choices: ['danger', 'mundane'] },
+  { basicMoveId: 'unleash_your_powers', modifierMoveId: 'no_filter', choices: ['freak', 'mundane'] },
+  { basicMoveId: 'defend_someone', modifierMoveId: 'no_filter', choices: ['savior', 'mundane'] },
+  // Bull
   { basicMoveId: 'defend_someone', modifierMoveId: 'defender', choices: ['savior', 'danger'] },
+  // Delinquent
   { basicMoveId: 'provoke_someone', modifierMoveId: 'trash_talk', choices: ['superior', 'danger'] },
-  { basicMoveId: 'provoke_someone', modifierMoveId: 'not_so_different', choices: ['superior', 'mundane'] },
-  { basicMoveId: 'pierce_the_mask', modifierMoveId: 'been_reading_the_files', choices: ['mundane', 'superior'] },
+  // Janus
   { basicMoveId: 'defend_someone', modifierMoveId: 'ill_save_you', choices: ['savior', 'mundane'] },
-  { basicMoveId: 'comfort_or_support', modifierMoveId: 'symbols_and_socks', choices: ['mundane', 'savior'] },
+  // Legacy
+  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'fight_the_good_fight', choices: ['danger', 'savior'] },
+  // Outsider
+  { basicMoveId: 'comfort_or_support', modifierMoveId: 'the_best_of_them', choices: ['mundane', 'freak'] },
+  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'kirby_craft', choices: ['danger', 'superior'] },
+  { basicMoveId: 'defend_someone', modifierMoveId: 'kirby_craft', choices: ['savior', 'superior'] },
+  { basicMoveId: 'unleash_your_powers', modifierMoveId: 'kirby_craft', choices: ['freak', 'superior'] },
+  // Transformed
   { basicMoveId: 'comfort_or_support', modifierMoveId: 'wish_i_could_be', choices: ['mundane', 'freak'] },
+  // Innocent
+  { basicMoveId: 'unleash_your_powers', modifierMoveId: 'growing_into_power', choices: ['freak', 'savior'] },
+  { basicMoveId: 'provoke_someone', modifierMoveId: 'white_knight', choices: ['superior', 'savior'] },
+  { basicMoveId: 'reject_influence', modifierMoveId: 'see_it_their_way', choices: ['none', 'savior'] },
+  // Newborn
+  { basicMoveId: 'comfort_or_support', modifierMoveId: 'thermodynamic_miracle', choices: ['mundane', 'freak'] },
+  // Star
+  { basicMoveId: 'comfort_or_support', modifierMoveId: 'take_it_from_me', choices: ['mundane', 'superior'] },
+  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'stage_fighting', choices: ['danger', 'superior'] },
+  // Harbinger
+  { basicMoveId: 'comfort_or_support', modifierMoveId: 'tomorrows_golden_promise', choices: ['mundane', 'savior'] },
   { basicMoveId: 'unleash_your_powers', modifierMoveId: 'i_learned_the_solution_in_grade_school', choices: ['freak', 'superior'] },
-  { basicMoveId: 'pierce_the_mask', modifierMoveId: 'memory_projection', choices: ['mundane', 'freak'] },
+  { basicMoveId: 'pierce_the_mask', modifierMoveId: 'applied_history', choices: ['mundane', 'savior'] },
+  // Nomad
+  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'the_littlest_space_bandit', choices: ['danger', 'superior'] },
+  // Scion
+  { basicMoveId: 'comfort_or_support', modifierMoveId: 'white_lies_scion', choices: ['mundane', 'savior'] },
+  // Reformed (scoped so Outsider's not_so_different does not collide)
+  { basicMoveId: 'provoke_someone', modifierMoveId: 'not_so_different', playbookId: 'the_reformed', choices: ['superior', 'danger'] },
+  // Brain
+  { basicMoveId: 'comfort_or_support', modifierMoveId: 'logical_angle', choices: ['mundane', 'superior'] },
+  { basicMoveId: 'directly_engage_a_threat', modifierMoveId: 'above_the_fray', choices: ['danger', 'superior'] },
 ];
 
 export const BEACON_DRIVES = [
-  { id: 'lead_team_successfully_in_battle', text: 'lead the team successfully in battle' },
-  { id: 'kiss_someone_dangerous', text: 'kiss someone dangerous' },
-  { id: 'punch_someone_you_probably_shouldnt', text: "punch someone you probably shouldn't" },
-  { id: 'help_teammate_when_most_need_you', text: 'help a teammate when they most need you' },
-  { id: 'take_down_threat_all_on_your_own', text: 'take down a threat all on your own' },
-  { id: 'outperform_an_adult_hero', text: 'outperform an adult hero' },
-  { id: 'pull_off_a_ridiculous_stunt', text: 'pull off a ridiculous stunt' },
-  { id: 'save_a_teammates_life', text: "save a teammate's life" },
-  { id: 'get_drunk_or_high_with_a_teammate', text: 'get drunk or high with a teammate' },
-  { id: 'drive_a_fantastical_vehicle', text: 'drive a fantastical vehicle' },
-  { id: 'get_a_new_costume', text: 'get a new costume' },
-  { id: 'get_a_new_hero_name', text: 'get a new hero name' },
-  { id: 'earn_the_respect_of_a_hero_you_admire', text: 'earn the respect of a hero you admire' },
-  { id: 'make_out_with_a_teammate', text: 'make out with a teammate' },
-  { id: 'punch_out_a_teammate', text: 'punch out a teammate' },
-  { id: 'break_up_with_someone', text: 'break up with someone' },
-  { id: 'stop_a_fight_with_calm_words', text: 'stop a fight with calm words' },
-  { id: 'tell_someone_your_true_feelings', text: 'tell someone your true feelings for them' },
-  { id: 'travel_to_an_incredible_place_or_time', text: 'travel to an incredible place (or time)' },
-  { id: 'reject_someone_who_says_you_shouldnt_be_here', text: "reject someone who tells you \"you shouldn't be here\"" },
+  { id: 'lead_team_successfully_in_battle', text: "Lead the team to victory" },
+  { id: 'kiss_someone_dangerous', text: "Kiss a dangerous person" },
+  { id: 'punch_someone_you_probably_shouldnt', text: "Hit someone you ought not to" },
+  { id: 'help_teammate_when_most_need_you', text: "Help a teammate at a critical moment" },
+  { id: 'take_down_threat_all_on_your_own', text: "Defeat a threat alone" },
+  { id: 'outperform_an_adult_hero', text: "Surpass an adult hero" },
+  { id: 'pull_off_a_ridiculous_stunt', text: "Complete an outrageous stunt" },
+  { id: 'save_a_teammates_life', text: "Save a teammate’s life" },
+  { id: 'get_drunk_or_high_with_a_teammate', text: "Party with a teammate" },
+  { id: 'drive_a_fantastical_vehicle', text: "Pilot an unusual vehicle" },
+  { id: 'get_a_new_costume', text: "Obtain a new costume" },
+  { id: 'get_a_new_hero_name', text: "Choose a new hero name" },
+  { id: 'earn_the_respect_of_a_hero_you_admire', text: "Earn an admired hero’s respect" },
+  { id: 'make_out_with_a_teammate', text: "Kiss a teammate" },
+  { id: 'punch_out_a_teammate', text: "Knock out a teammate" },
+  { id: 'break_up_with_someone', text: "End a relationship" },
+  { id: 'stop_a_fight_with_calm_words', text: "Stop a fight peacefully" },
+  { id: 'tell_someone_your_true_feelings', text: "Confess your feelings" },
+  { id: 'travel_to_an_incredible_place_or_time', text: "Visit an extraordinary place or time" },
+  { id: 'reject_someone_who_says_you_shouldnt_be_here', text: "Reject someone who says you do not belong" },
 ];
 
 export const BEACON_DRIVE_IDS = new Set(BEACON_DRIVES.map((d) => d.id));
@@ -446,24 +738,24 @@ export const BRAIN_SHAME_OPTIONS = [
 ];
 
 export const DOOMED_DOOMSIGNS = [
-  { key: 'darkVisions', label: 'Dark Visions', rulesText: 'Mark your doom track to have a vision about the situation at hand. After the vision, ask the GM a question; they will answer it honestly.' },
-  { key: 'infinitePowers', label: 'Infinite Powers', rulesText: 'Mark your doom track to use an ability from any playbook, one time.' },
-  { key: 'portal', label: 'Portal', rulesText: 'Mark your doom track to appear in a scene with anyone you want.' },
-  { key: 'burningBright', label: 'Burning Bright', rulesText: 'Mark your doom track to ignore one of the GM\'s stated requirements when you call upon the resources of your sanctuary.' },
-  { key: 'bolstered', label: 'Bolstered', rulesText: 'Mark your doom track to use an Adult Move one time.' },
+  { key: 'darkVisions', label: 'Dark Visions', rulesText: 'Mark Doom for a vision, then ask the GM a question answered honestly.' },
+  { key: 'infinitePowers', label: 'Infinite Powers', rulesText: 'Mark Doom to use any playbook ability once.' },
+  { key: 'portal', label: 'Portal', rulesText: 'Mark Doom to enter a scene with a chosen person.' },
+  { key: 'burningBright', label: 'Burning Bright', rulesText: 'Mark Doom to bypass one sanctuary resource requirement.' },
+  { key: 'bolstered', label: 'Bolstered', rulesText: 'Mark Doom to use an Adult Move once.' },
 ];
 
 export const NOVA_FLARES = [
-  { id: 'reality_storm', text: 'Reality storm: Spend 1 burn to directly engage a threat using your powers, rolling + Freak instead of + Danger. If you do, you will cause unwanted collateral damage unless you spend another burn.' },
-  { id: 'shielding', text: 'Shielding: Spend 1 burn to defend someone else from an immediate threat, rolling + Freak instead of + Savior.' },
-  { id: 'constructs', text: 'Constructs: Spend 1 burn to create any object with your powers, up to the size of a person. Spend an additional burn to animate it independently of yourself. The construct dissolves at the end of the scene.' },
-  { id: 'moat', text: 'Moat: Spend 1 burn to create a barrier that will hold back threats as long as you keep your attention on it. The GM may call for you to spend another burn if the barrier is threatened by particularly powerful enemies.' },
-  { id: 'worship', text: 'Worship: Spend 1 burn to awe an audience into silence, respect, and attention when you unleash your powers.' },
-  { id: 'move', text: 'Move: Spend 1 burn to move to any place you choose within the scene, breaking through or slipping past any barriers or restraints in your way. Spend a second burn to move to any place you\'ve previously been.' },
-  { id: 'boost', text: 'Boost: Spend 1 burn to supercharge a teammate\'s efforts with your powers, giving them a +1 bonus to their roll as if you had spent Team from the pool.' },
-  { id: 'overcharge', text: 'Overcharge: Spend 2 burn to take a 10+ when you unleash your powers.' },
-  { id: 'elemental_awareness', text: 'Elemental awareness: Spend 1 burn and mark a condition to open your mind up to the world around you with your powers. You can ask any one question about the world around you, and the GM will answer honestly.' },
-  { id: 'snatch', text: 'Snatch: Spend 1 burn to use your powers to seize any one object up to the size of a person from someone within view.' },
+  { id: 'reality_storm', text: 'Reality storm: 1 Burn; Directly Engage with Freak instead of Danger; spend another to avoid collateral damage.' },
+  { id: 'shielding', text: 'Shielding: 1 Burn; Defend using Freak instead of Savior.' },
+  { id: 'constructs', text: 'Constructs: 1 Burn for an object up to person size; another to animate it; dissolves after the scene.' },
+  { id: 'moat', text: 'Moat: 1 Burn for a barrier while concentrating; GM may require another against powerful threats.' },
+  { id: 'worship', text: 'Worship: 1 Burn when unleashing powers to command audience attention and respect.' },
+  { id: 'move', text: 'Move: 1 Burn to reach anywhere in the scene past barriers; a second to reach a previously visited location.' },
+  { id: 'boost', text: 'Boost: 1 Burn to give a teammate +1 to a roll.' },
+  { id: 'overcharge', text: 'Overcharge: 2 Burn to take a 10+ when unleashing powers.' },
+  { id: 'elemental_awareness', text: 'Elemental awareness: 1 Burn and mark a Condition to ask one question about surroundings; GM answers honestly.' },
+  { id: 'snatch', text: 'Snatch: 1 Burn to take an object up to person size from someone in view.' },
 ];
 
 export const PROTEGE_RESOURCES = [
@@ -507,308 +799,211 @@ export const PLAYBOOK_ABILITY_SUGGESTIONS = {
 };
 
 export const PLAYBOOK_BACKSTORY_QUESTIONS = {
-  the_beacon: [
-    'How did you gain your skills?',
-    'When did you first put on your costume?',
-    'Who, outside of the team, thinks you shouldn\'t be a superhero?',
-    'Why do you try to be a hero?',
-    'Why do you care about the team?',
-  ],
-  the_bull: [
-    'Who changed you?',
-    'How did you escape from them?',
-    'Who, outside the team, tries to take care of you now?',
-    'Why do you try to be a hero?',
-    'Why do you care about the team?',
-  ],
-  the_delinquent: [
-    'How did you get your powers?',
-    'What do you do for fun?',
-    'Who, outside the team, thinks better of you than you do?',
-    'Why do you try to be a hero?',
-    'Why do you care about the team?',
-  ],
-  the_doomed: [
-    'When did you first learn of your doom?',
-    'Where did you get your sanctuary?',
-    'Why do you oppose your nemesis?',
-    'Who, outside of the team, is crucial to defeating your nemesis?',
-    'Why does the team matter to you?',
-  ],
-  the_janus: [
-    'When did you first put on the mask? Why?',
-    'Why do you keep a secret identity?',
-    'Who, outside of the team, knows about your dual identity?',
-    'Who thinks the worst of your masked identity?',
-    'Why do you care about the team?',
-  ],
-  the_legacy: [
-    'When did you officially become a part of your legacy?',
-    "What's the greatest accomplishment of your legacy?",
-    'How does the public perceive your legacy?',
-    'How does your legacy tie into your reasons for being a hero?',
-    'Why do you care about the team?',
-  ],
-  the_nova: [
-    'When did you first use your powers?',
-    'Who was the first person you accidentally hurt with your powers?',
-    'Who, outside the team, helps you control your powers?',
-    'Why do you continue to use your powers?',
-    'Why do you care about the team?',
-  ],
-  the_outsider: [
-    'Where do you come from?',
-    'Why did you come to Earth?',
-    'Why do you want to stay here (for now at least)?',
-    'Why do your people want you to come home?',
-    'Why do you care about the team?',
-  ],
-  the_protege: [
-    'How did you first meet your mentor?',
-    'When and why did you choose to train with them?',
-    'Why did they agree to train you?',
-    'Who else, outside of the team, knows about your training?',
-    'Why do you care about the team?',
-  ],
-  the_transformed: [
-    'Who were you before?',
-    'When did you change? What caused it?',
-    'Who, outside of the team, is helping you understand your new body?',
-    'Why don\'t you just try to hide yourself away?',
-    'Why do you care about the team?',
-  ],
-  the_harbinger: [
-    'How did you travel from the future to the present day?',
-    'What keeps you from returning to the future?',
-    'Why are your memories and knowledge of the future scrambled?',
-    'What is the most important part of your future that you want to avert?',
-    'Why must you join this team specifically to achieve your mission\'s goals?',
-  ],
-  the_nomad: [
-    'Who took you from the Earth when you were younger?',
-    'What farscapes did you explore?',
-    'Who was your favorite traveling companion?',
-    'What brought you back to stay (for now)?',
-    'Why do you care about the team?',
-  ],
-  the_scion: [
-    'Who is your supervillain parent?',
-    'Who told you about your parent\'s true nature?',
-    'Why did you turn from your lineage to become a hero?',
-    'Who, outside of the team, helps you on your chosen path?',
-    'Why do you care about the team?',
-  ],
-  the_reformed: [
-    'Who mentored you in supervillainy?',
-    'Who first showed you that you could do good?',
-    'What was your goal as a villain?',
-    'What caused you to switch sides?',
-    'Why do you care about the team?',
-  ],
-  the_newborn: [
-    'Who created you, and why?',
-    'How are you different from humans?',
-    'Who, outside of the team, is your caretaker?',
-    'What about humanity fascinates you the most?',
-    'Why do you care about the team?',
-  ],
-  the_innocent: [
-    'Who or what brought you to the present?',
-    'When did you first meet your future self?',
-    'How is your future self the embodiment of a future you never wanted?',
-    'What is your favorite part of life in the future? Your least favorite part?',
-    'Why are you determined to stay in the present with this team?',
-  ],
-  the_star: [
-    'When did you first appear onscreen?',
-    'What do you tell people about how you got your powers?',
-    'Who, outside of the team, supports your burgeoning star in every way possible?',
-    'Who, outside of the team, loathes what you represent?',
-    'Why do you care about the team?',
-  ],
-  the_joined: [
-    'How did you and your other half become connected?',
-    'Who or what did you have to give up because of your connection?',
-    'Apart from your powers, what keeps you together?',
-    'Someone outside the team thinks you\'d be better off on your own. Who are they and why do they think that?',
-    'Why do you care about the team?',
-  ],
-  the_soldier: [
-    'What tragedy or disaster led to you gaining your abilities?',
-    'What inspired you to officially join A.E.G.I.S.?',
-    'What does A.E.G.I.S. do for the world that no one else can?',
-    'Who, outside of A.E.G.I.S. and the team, connects you to the civilian world?',
-    'Why do you care about the team?',
-  ],
-  the_brain: [
-    'How did you first reveal your genius to your friends or family?',
-    'Why did you decide to use your intellect for the benefit of others?',
-    'What accident or misfire taught you some sense of humility or responsibility?',
-    'Who helped you realize you need other people?',
-    'Why do you care about the team?',
-  ],
+  the_beacon: ['How did you get your skills or gear?', 'Why did you decide to join real superheroes?', 'Who outside the team worries you are in over your head?', 'What first heroic moment made you feel unstoppable?', 'Why do you care about this team?'],
+  the_bull: ['Who made you into a weapon, and how did you escape?', 'What was the first thing you broke out of anger?', 'Who outside the team treats you like a person instead of a hammer?', 'What still reminds you of what you survived?', 'Why do you stick with the team?'],
+  the_delinquent: ['How did you discover your powers and start causing trouble?', 'What authority figure still has it out for you?', 'Who outside the team sees past your snark?', 'What line do you secretly refuse to cross?', 'Why do you hang around these do-gooders?'],
+  the_doomed: ['When did you first realize your powers were tied to a looming doom?', 'Who is your nemesis and why are you bound together?', 'Where did you find or build your Sanctuary?', 'Who outside the team tries to keep you hopeful?', 'Why do you fight alongside the team while you still have time?'],
+  the_janus: ['When did you first put on the mask?', 'Why must your superhero identity stay secret?', 'What everyday obligation threatens to blow your cover?', 'Who in your civilian life relies on you most?', 'Why do you make time for the team?'],
+  the_legacy: ['What makes your heroic family famous in Halcyon City?', 'Which Legacy elder expects the most from you?', 'What mistake made you doubt you can live up to the mantle?', 'Who outside the family lets you just be yourself?', 'Why do you want to carve your own path with this team?'],
+  the_nova: ['When did your powers first erupt out of control?', 'Who did you accidentally endanger or hurt with your power?', 'Who outside the team helps you stay grounded?', 'Why do you keep using powers that scare even you?', 'Why do you care about the team?'],
+  the_outsider: ['Where are you from, and why did you come to Earth?', 'What human custom still baffles or delights you?', 'What do you miss most—or fear most—about home?', 'Who on Earth first made you feel welcome?', 'Why do you stay with this team?'],
+  the_protege: ['How did your Mentor recruit and train you?', 'What heroic rule did your Mentor drill into you?', 'Where do you and your Mentor clash most sharply?', 'Who outside hero work knows the real you?', 'Why do you fight with teens instead of only your Mentor?'],
+  the_transformed: ['What transformed you, and who was responsible?', 'What do you miss most about your former self?', 'How do strangers react when they see you in public?', 'Who still looks at you without flinching?', 'Why do you trust this team?'],
+  the_innocent: ['What era did you come from, and how did you arrive in the present?', 'What shook you most when you met or learned about your Future Self?', 'What idealistic belief do you refuse to give up?', 'Who in the present helps you navigate modern life?', 'Why do you believe this team can change your future?'],
+  the_joined: ['How did you and your other half become linked?', 'In what way are you and your other half unmistakably alike?', 'Where are you starting to feel different from them?', 'Who outside the team can always tell you two apart?', 'Why do you both belong on this team?'],
+  the_newborn: ['Who created you, and what were you built to do?', 'What was your very first surprising human experience?', 'What simple everyday thing still confuses you?', 'Who treats you as a person rather than a project?', 'Why do you want to learn alongside this team?'],
+  the_reformed: ['What crimes did you commit in your former life?', 'What made you walk away from villainy?', 'Which former villain still holds leverage over you?', 'Who gave you a real second chance?', 'Why do you fight to prove yourself to the team?'],
+  the_star: ['What heroic moment launched you into the spotlight?', 'Who manages or amplifies your public image?', 'What part of fame secretly exhausts you?', 'Who knows the person behind the celebrity persona?', 'Why do you share the spotlight with this team?'],
+  the_harbinger: ['What catastrophe ruined the future you came from?', 'How did you travel back to Halcyon City’s present?', 'Which present-day ally or figure turns dark in your timeline?', 'What small piece of the present makes you hope it can be saved?', 'Why do you rely on this team to change history?'],
+  the_nomad: ['How did you first leave Earth behind?', 'What interdimensional or galactic faction is still hunting you?', 'Why did you finally return to Halcyon City?', 'What makes it hard for you to trust people here?', 'Why are you sticking around this team—for now?'],
+  the_scion: ['Who is your infamous villain parent, and what is their legacy?', 'When did you decide to stand against your lineage?', 'Whose respect in Halcyon City do you crave most?', 'What trait of your parent’s scares you when you see it in yourself?', 'Why do you care about this team?'],
+  the_brain: ['What brilliant breakthrough went terribly wrong and became your Shame?', 'Who suffered because of your creation?', 'Who in A.E.G.I.S. or the city knows what you did?', 'What keeps you building instead of shutting it all down?', 'Why do you work with this team to make amends?'],
+  the_soldier: ['How did A.E.G.I.S. recruit and train you?', 'Who is your commanding officer, and what do they expect of you?', 'What mission taught you that orders and heroics can collide?', 'Who outside the agency reminds you that you are still a teenager?', 'Why do you stay loyal to this team?'],
 };
 
 export const PLAYBOOK_NARRATIVE_PROMPTS = {
   the_beacon: {
-    teamHistoryPrompt: 'We found signs that this incident was just the start of something bigger. What were the signs?',
-    relationshipsPrompt: [
-      '____________________ is awesome, and you take every chance you get to hang out with them.',
-      "You've got to prove yourself to_____________________ before you feel like a real hero.",
-    ],
-    influencePrompt: 'You are so excited to be here. Give Influence over you to three of your teammates.',
+    teamHistoryPrompt: 'We found signs of a much bigger threat — what clue did you spot that everyone else missed?',
+    relationshipsPrompt: ['A teammate who is super cool and who you look up to', 'A teammate who sometimes treats you like a tagalong'],
+    influencePrompt: 'Choose your demeanor (confident or eager) and assign starting Influence accordingly.',
   },
   the_bull: {
-    teamHistoryPrompt: 'We defeated a dangerous enemy. Who or what was it?',
-    relationshipsPrompt: [
-      "_______________ is your love. You've opened up to them about the worst parts of your past.",
-      '_______________ is your rival. They tried to control you at a crucial moment.',
-    ],
-    influencePrompt: "You're selective about who you let in. Give your love and rival Influence over you, but that's it.",
+    teamHistoryPrompt: 'We defeated a dangerous foe together — who did you smash through to protect a teammate?',
+    relationshipsPrompt: ['Your Love on the team (or someone close to them)', 'Your Rival on the team who pushes your buttons'],
+    influencePrompt: 'Give Influence to your Love and Rival (and decide how guarded you are with everyone else).',
   },
   the_delinquent: {
-    teamHistoryPrompt: 'We totally broke some major rules to win the fight. What rules did we break? Whose rules were they?',
-    relationshipsPrompt: [
-      'You keep trying to impress _________________ with your antics.',
-      'You and ________________ pulled an awesome (if illegal) stunt together.',
-    ],
-    influencePrompt: 'You care way more than you let on. Give three teammates Influence over you.',
+    teamHistoryPrompt: 'We caused a huge mess while saving the day — what rule did you break to pull it off?',
+    relationshipsPrompt: ['A teammate you love teasing to get a reaction', 'A teammate you secretly think is cooler than they admit'],
+    influencePrompt: 'Decide who actually gets under your skin enough to hold Influence over you.',
   },
   the_doomed: {
-    teamHistoryPrompt: 'We paid a high cost for victory. What was it?',
-    relationshipsPrompt: [
-      "You told _______________ all about your doom and the danger you're in.",
-      "You'd love to kiss ________________ before your doom comes.",
-    ],
-    influencePrompt: 'These people matter for what you need to do. Give Influence to two of your teammates.',
+    teamHistoryPrompt: 'We paid a steep price for our first victory — what sign of your doom appeared?',
+    relationshipsPrompt: ['A teammate you worry will get caught in your doom', 'A teammate who refuses to give up on you'],
+    influencePrompt: 'Record who you let close despite your looming fate.',
   },
   the_janus: {
-    teamHistoryPrompt: 'We saved the life of someone important, either to the city or to us. Who was it? Why are they important?',
-    relationshipsPrompt: [
-      '_____________________ knew you from your civilian life first.',
-      'You refused to tell ___________________ your secret identity when they asked.',
-    ],
-    influencePrompt: 'You look up to your teammates; they seem to have this superhero thing figured out. Give two of them Influence over you.',
+    teamHistoryPrompt: 'We saved someone important — how did the fight almost expose your secret identity?',
+    relationshipsPrompt: ['A teammate who knows your real identity', 'A teammate who challenges you to be bolder in costume'],
+    influencePrompt: 'Give Influence to the teammates who know your mask—or your real life.',
   },
   the_legacy: {
-    teamHistoryPrompt: 'All things considered, we did well and impressed an established hero. Who was it?',
-    relationshipsPrompt: [
-      'You once got caught doing something that shames your legacy with ______________.',
-      'You trust ______________ and told them an important secret of your legacy.',
-    ],
-    influencePrompt: "You're a part of this team, for better or worse, and you care what they think. Give Influence to all of your teammates.",
+    teamHistoryPrompt: 'All eyes were on us — how did your family’s reputation complicate the fight?',
+    relationshipsPrompt: ['A teammate you tried to mentor or impress', 'A teammate who makes you question your family’s old rules'],
+    influencePrompt: 'Record which teammates and Legacy elders hold Influence over you.',
   },
   the_nova: {
-    teamHistoryPrompt: 'We destroyed our surroundings in the fight. Where was it? What did we destroy?',
-    relationshipsPrompt: [
-      'You hang out all the time with __________________ to blow off steam.',
-      'You once hurt ________________ when you lost control of your powers.',
-    ],
-    influencePrompt: 'Choose your demeanor: happy facade or locked down. If you choose happy facade, give Influence to three teammates. If you choose locked down, give Influence to one teammate.',
+    teamHistoryPrompt: 'We wrecked our surroundings in the fight — where was it, and what got destroyed?',
+    relationshipsPrompt: ['A teammate you hang out with to blow off steam', 'A teammate you once endangered when your powers flared'],
+    influencePrompt: 'Decide if you keep a happy facade (more Influence) or stay locked down (less Influence).',
   },
   the_outsider: {
-    teamHistoryPrompt: "We didn't trust each other at first, but that changed. How? Why?",
-    relationshipsPrompt: [
-      "You've been learning about Earth by spending time with _____________.",
-      'You have a crush on ________________ but you keep it under wraps.',
-    ],
-    influencePrompt: "Choose your demeanor: haughty or cheerful. If you're haughty, you think you're better than them. Give no one Influence. If you're cheerful, you're thrilled to be here. Give everyone Influence over you.",
+    teamHistoryPrompt: 'We stopped an unusual threat — how did your alien perspective solve part of the puzzle?',
+    relationshipsPrompt: ['A teammate who helps you understand Earth', 'A teammate who fascinates or puzzles you'],
+    influencePrompt: 'Record which Earthlings you care enough about to give Influence.',
   },
   the_protege: {
-    teamHistoryPrompt: "We stuck together after all was said and done. Why? How'd we keep in contact?",
-    relationshipsPrompt: [
-      'You and ____________________ teamed up a few times before the rest of you came together.',
-      'Your mentor is cautious; they asked you to keep an eye on __________________.',
-    ],
-    influencePrompt: 'Choose your demeanor: playful or business. If you choose playful, give Influence to two teammates. If you choose business, give Influence to no teammates.',
+    teamHistoryPrompt: 'We stepped up when adult heroes weren’t there — what did your Mentor think afterward?',
+    relationshipsPrompt: ['A teammate who reminds you of your Mentor', 'A teammate who pushes you to break from your training'],
+    influencePrompt: 'Remember your Mentor starts with Influence over you; record teammate Influence too.',
   },
   the_transformed: {
-    teamHistoryPrompt: 'We drew attention and ire from plenty during the fight. One important person in particular now hates and fears us. Who is it?',
-    relationshipsPrompt: [
-      '___________________ comforted you when you were at your lowest.',
-      '___________________ knew you before you changed.',
-    ],
-    influencePrompt: "You try not to care what other people think, even if you can't shut everyone out. Give Influence to one teammate.",
-  },
-  the_harbinger: {
-    teamHistoryPrompt: "We averted a disaster from the future's history books. What was the disaster? What effect do we hope it had on the timeline?",
-    relationshipsPrompt: [
-      "____________________ turns away from the hero's path, according to your history books. You have to prevent that from happening.",
-      "You've always idolized ____________________, but it's too awkward to admit it to them now that you've met them in real life. Keep it cool, keep it cool.",
-    ],
-    influencePrompt: 'Every member of your team has the power to change the future—your future. Give everyone influence over you.',
-  },
-  the_nomad: {
-    teamHistoryPrompt: "We had to deal with a danger I'd met while traveling the farscapes. What was it, and how did we send it away?",
-    relationshipsPrompt: [
-      "__________________ knows plenty that I don't about this world, its people, and how to deal with them; I should follow their lead while I'm here.",
-      "__________________ is...well...boring. But that's okay! I'm going to make them more interesting.",
-    ],
-    influencePrompt: "You're here, but not, and it's going to take some time before you really commit. Give no one Influence over you.",
-  },
-  the_scion: {
-    teamHistoryPrompt: 'Someone important learned about my lineage and condemned us all. Who? Why?',
-    relationshipsPrompt: [
-      "____________________ is the only one who understands what I'm going through; I told them which part of me I wished was more like my parent.",
-      "My parent once fought and thrashed _____________________; I've got to find a way to make it up to them.",
-    ],
-    influencePrompt: "This team may be the key to proving you're different from your parent, but you don't want to be defined by your peers, either. Give Influence to 2 teammates.",
-  },
-  the_reformed: {
-    teamHistoryPrompt: 'We fought a terrible enemy from my old life. Who was it and what did they take from me?',
-    relationshipsPrompt: [
-      "I've earned the trust of _________________, and I follow their example of what a hero should be.",
-      'I did something terrible to __________________ once. I hope they can forgive me one day.',
-    ],
-    influencePrompt: 'Do you talk openly about your days as a villain? If so, give each team member Influence over you. If not, just give Influence to the one teammate whose example you most closely follow.',
-  },
-  the_newborn: {
-    teamHistoryPrompt: 'The team discovered you during the incident; thanks to them, you reached the outside world and helped in the fight. Where and how did they find you? Who gave you your first nickname?',
-    relationshipsPrompt: [
-      '________________ is an exemplary human; they show you around and tell you how things work.',
-      "The behavior of ________________ confuses you again and again; you're determined to understand humanity better by studying them.",
-    ],
-    influencePrompt: "You're receptive to how people think and behave around you. Give Influence to all of your teammates.",
+    teamHistoryPrompt: 'We drew unwanted public attention — why did bystanders blame or fear you?',
+    relationshipsPrompt: ['A teammate who makes you feel completely normal', 'A teammate whose humanity you quietly envy'],
+    influencePrompt: 'Record who you trust enough to hold Influence over you.',
   },
   the_innocent: {
-    teamHistoryPrompt: "My future self was involved, and I tried to stop them. It took the rest of the team to help me succeed. How did we stymie my future self's plans?",
-    relationshipsPrompt: [
-      '__________________ is helping me understand this weirdo future. I follow their lead.',
-      'I saved someone important to __________________; they\'re now my biggest defender.',
-    ],
-    influencePrompt: 'These people are your guides, your friends, and the ones helping you find a better way. But you are careful about whose guidance you follow. Give Influence over you to two teammates.',
-  },
-  the_star: {
-    teamHistoryPrompt: 'We, as a team, attracted the attention of a major media outlet within the city, thanks to our efforts. Who are they? Why do they support us?',
-    relationshipsPrompt: [
-      '__________________ might wind up being more of a star than me some day.',
-      '__________________ would be a great sidekick; I try to keep them around.',
-    ],
-    influencePrompt: 'Choose how you see the team: as a means to an end, or as something worthwhile on its own. If you see the team as a means to an end, give no one Influence. If you see the team as something worthwhile, give three teammates Influence.',
+    teamHistoryPrompt: 'We fought a classic supervillain clash — what felt unexpectedly darker than in your own time?',
+    relationshipsPrompt: ['A teammate who embodies what a hero should be', 'A teammate who worries you might become your Future Self'],
+    influencePrompt: 'Record who shapes your view of this strange modern world.',
   },
   the_joined: {
-    teamHistoryPrompt: 'The connection between our two halves was threatened by the crisis. How? By what?',
-    relationshipsPrompt: [
-      'When you have problems with your other half, you talk to _________________.',
-      'You are jealous of the relationship between your other half and _________________, and you keep trying to interject yourself.',
-    ],
-    influencePrompt: "Are you more or less trusting than your other half? If more trusting, give out one more Influence than they did. If less, then give out one less Influence than they did. If you didn't get Influence over your other half, then take it now. If you didn't give Influence to your other half, then give it now.",
+    teamHistoryPrompt: 'We worked in sync to turn the tide — what combo move did you and your other half pull off?',
+    relationshipsPrompt: ['Your Other Half on the team', 'A teammate who treats you as your own individual'],
+    influencePrompt: 'Your Other Half and you share deep Influence; record your trust stance and other teammates.',
   },
-  the_soldier: {
-    teamHistoryPrompt: 'Our victory secured an important resource for A.E.G.I.S. What was it?',
-    relationshipsPrompt: [
-      '____________________ is crucial to the long-term success of A.E.G.I.S. I must protect them.',
-      "_____________________ isn't always thrilled with the way A.E.G.I.S. handles things. I've come to value their critiques, even if I don't agree with them.",
-    ],
-    influencePrompt: 'Respect is earned, soldier. Tell two of your teammates what they did to earn your esteem and give them Influence. Everyone else will have to match their efforts.',
+  the_newborn: {
+    teamHistoryPrompt: 'We overcame our first crisis — what surprising lesson about people did you learn from it?',
+    relationshipsPrompt: ['A teammate you copy to learn how to act human', 'A teammate who challenges one of your Lessons'],
+    influencePrompt: 'Record whose examples and words carry weight with you.',
+  },
+  the_reformed: {
+    teamHistoryPrompt: 'We crossed paths with someone from your old life — how did you prove whose side you’re on?',
+    relationshipsPrompt: ['A teammate who vouched for you when others doubted', 'A teammate who still watches you closely'],
+    influencePrompt: 'Record which heroes and old contacts hold Influence over you.',
+  },
+  the_star: {
+    teamHistoryPrompt: 'Cameras caught our big debut — what viral moment made your Audience fall in love with you?',
+    relationshipsPrompt: ['A teammate who plays great chemistry with you on camera', 'A teammate who keeps you humble off camera'],
+    influencePrompt: 'Record who matters to you behind the headlines.',
+  },
+  the_harbinger: {
+    teamHistoryPrompt: 'We averted a small disaster — what bigger timeline domino did you realize just shifted?',
+    relationshipsPrompt: ['A teammate who becomes legendary—or tragic—in your future', 'A teammate whose unpredictable choices give you hope'],
+    influencePrompt: 'Record who in the present manages to break through your guardedness.',
+  },
+  the_nomad: {
+    teamHistoryPrompt: 'We survived an off-world or dimensional clash — why didn’t you just bail afterward?',
+    relationshipsPrompt: ['A teammate who earned your grudging respect', 'A teammate who keeps trying to get you to open up'],
+    influencePrompt: 'Remember Putting Down Roots limits how much Influence you give out at start.',
+  },
+  the_scion: {
+    teamHistoryPrompt: 'Everyone noticed the resemblance to your parent — how did you prove you are not like them?',
+    relationshipsPrompt: ['A teammate who sees you for yourself, not your bloodline', 'A teammate whose approval you desperately want'],
+    influencePrompt: 'Record who holds Influence over you (including your Respect targets).',
   },
   the_brain: {
-    teamHistoryPrompt: 'I created something lasting and beneficial for the whole team. What was it?',
-    relationshipsPrompt: [
-      'You told ____________________ about your shame and asked them for their confidence.',
-      'You wish you could be a better hero, more like _____________________.',
-    ],
-    influencePrompt: 'You need these people as much as they need you. Give Influence to two of your teammates.',
+    teamHistoryPrompt: 'My tech helped save the day — what glimpse of my Shame nearly surfaced?',
+    relationshipsPrompt: ['A teammate who actually understands my inventions', 'A teammate I am terrified will learn the truth about my Shame'],
+    influencePrompt: 'Record who holds Influence over you inside and outside the team.',
+  },
+  the_soldier: {
+    teamHistoryPrompt: 'A.E.G.I.S. deployed me alongside the team — when did I choose the team over protocol?',
+    relationshipsPrompt: ['A teammate who challenges my rigid discipline', 'A teammate I instinctively fall into formation with'],
+    influencePrompt: 'Record your A.E.G.I.S. superior and which teammates hold Influence over you.',
+  },
+};
+
+export const PLAYBOOK_TEAM_MOVES = {
+  the_beacon: {
+    celebration: 'Tell a teammate how awesome they are and add 1 Team to the pool; if they tell you how awesome you are in return, add another Team.',
+    vulnerability: 'Ask a teammate to confirm or deny that you belong here. Confirm: mark Potential and give them Influence. Deny: mark Angry and shift one Label up and one down.',
+  },
+  the_bull: {
+    celebration: 'Make them feel respected and valued, and add 1 Team to the pool; if they are your Love or Rival, clear a Condition too.',
+    vulnerability: 'Tell them a secret fear or weakness; take Influence over them and clear a Condition, or shift one Label up and one down.',
+  },
+  the_delinquent: {
+    celebration: 'Tease or hype them up and ask if they think you helped; if yes, add 1 Team and give them Influence; if no, mark a Condition.',
+    vulnerability: 'Drop the mask and admit what really hurts; if they comfort or accept you, give them Influence and clear a Condition.',
+  },
+  the_doomed: {
+    celebration: 'Ask them if there is hope for you yet; if yes, add 1 Team to the pool; if they hesitate or say no, mark a Condition and mark your Doom track.',
+    vulnerability: 'Confide in them about your looming doom; give them Influence over you and clear a Condition (or shift one Label up and one down).',
+  },
+  the_janus: {
+    celebration: 'Ask them if you did well as a hero; if yes, add 1 Team and shift Savior up / Mundane down; if no, shift Mundane up / Savior down.',
+    vulnerability: 'Let them glimpse the stress of your double life; give them Influence over you and clear a Condition.',
+  },
+  the_legacy: {
+    celebration: 'Tell them how they lived up to heroic ideals and add 1 Team; if they praise your own style instead of your Legacy, mark Potential.',
+    vulnerability: 'Admit where you feel crushed by expectations; give them Influence over you and shift one Label up and one down.',
+  },
+  the_nova: {
+    celebration: 'Share the thrill of your powers and add 1 Team; if you reassure them you are in control, clear a Condition.',
+    vulnerability: 'Admit how scary your powers feel; ask if they still trust you—if yes, give them Influence and clear a Condition; if no, mark Hopeless.',
+  },
+  the_outsider: {
+    celebration: 'Compare this victory to your homeworld and add 1 Team; if they teach you something about Earth, mark Potential.',
+    vulnerability: 'Admit what you miss or find alienating here; give them Influence over you and clear a Condition (or shift Mundane up).',
+  },
+  the_protege: {
+    celebration: 'Praise their teamwork and add 1 Team; tell them how your Mentor would view it, and shift a Label accordingly.',
+    vulnerability: 'Confess doubt about your Mentor or your training; give them Influence over you and clear a Condition.',
+  },
+  the_transformed: {
+    celebration: 'Show pride in what you accomplished together and add 1 Team; if they treat you like any other hero, clear a Condition.',
+    vulnerability: 'Reveal what hurts most about your form; give them Influence over you and mark Potential (or shift Freak/Mundane).',
+  },
+  the_innocent: {
+    celebration: 'Celebrate like a classic team-up and add 1 Team; if they share your optimism, clear a Condition.',
+    vulnerability: 'Confide your fear of becoming your Future Self; give them Influence over you and clear a Condition or mark Potential.',
+  },
+  the_joined: {
+    celebration: 'Hype the combo victory and add 1 Team; if your Other Half joins in, add a second Team or clear a Condition.',
+    vulnerability: 'Talk honestly about needing space or fearing separation; give them Influence over you and shift one Label up and one down.',
+  },
+  the_newborn: {
+    celebration: 'Share something new you learned from the win and add 1 Team; if they affirm you as a person, mark Potential.',
+    vulnerability: 'Ask them how people cope with failure or pain; give them Influence over you and clear a Condition.',
+  },
+  the_reformed: {
+    celebration: 'Celebrate proving you belong on the side of heroes and add 1 Team; if they vouch for you, clear a Condition.',
+    vulnerability: 'Confess guilt over your past crimes; give them Influence over you and clear Guilty (or another Condition).',
+  },
+  the_star: {
+    celebration: 'Share the spotlight with them and add 1 Team; if they hype your partnership, mark Potential.',
+    vulnerability: 'Drop the celebrity persona and be real with them; give them Influence over you and clear a Condition.',
+  },
+  the_harbinger: {
+    celebration: 'Tell them how this win brightens the future and add 1 Team; if they ground you in the present, clear a Condition.',
+    vulnerability: 'Share a painful memory from your ruined timeline; give them Influence over you and mark Potential.',
+  },
+  the_nomad: {
+    celebration: 'Admit they held their own better than expected and add 1 Team; you may give them Influence to clear a Condition.',
+    vulnerability: 'Share why you rarely let anyone close; if you give them Influence over you, mark Potential and clear a Condition.',
+  },
+  the_scion: {
+    celebration: 'Tell them how they helped you stand apart from your parent and add 1 Team; if they affirm your own identity, clear a Condition.',
+    vulnerability: 'Admit the trait of your villain parent that scares you most; give them Influence over you and shift one Label up and one down.',
+  },
+  the_brain: {
+    celebration: 'Praise their part in your plan and add 1 Team; if they trust your brilliance, clear a Condition.',
+    vulnerability: 'Open up about the weight of your Shame; give them Influence over you and clear a Condition or mark Potential.',
+  },
+  the_soldier: {
+    celebration: 'Debrief what went right and add 1 Team; if they remind you to celebrate like a teen instead of a soldier, clear a Condition.',
+    vulnerability: 'Admit where orders and loyalty to the team collide; give them Influence over you and shift one Label up and one down.',
   },
 };
 

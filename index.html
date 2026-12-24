@@ -1,32 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>MASK-ON</title>
-    <link rel="stylesheet" href="styles.css" />
-    <script src="firebase-env.js"></script>
+    <link rel="stylesheet" href="styles.css?v=masks-playbook-theme-1" />
   </head>
-  <body>
+  <body data-theme="light">
+    <div id="fileProtocolBanner" class="fileProtocolBanner" hidden>
+      <strong>Opened directly from a folder (`file://`):</strong> Browsers block local data loading over <code>file://</code>.
+      Double-click <code>Start-MASK-ON.command</code> (Mac) or <code>Start-MASK-ON.bat</code> (Windows) in this folder — it opens MASK-ON cleanly in your browser and keeps your characters saved!
+    </div>
+    <script>
+      if (window.location.protocol === 'file:') {
+        var b = document.getElementById('fileProtocolBanner');
+        if (b) b.hidden = false;
+      }
+    </script>
     <header class="appHeader">
       <div class="appTitle">
         <div class="logo">MASK-ON</div>
-        <div class="subtitle">Smart Character Sheet & Roll Calculator (local)</div>
+        <div class="subtitle">Local Playbook &amp; Live Modifier Sheet</div>
       </div>
       <div class="headerTools">
-        <button class="btn secondary" id="tableBoardOpen" type="button">Table Board <span id="tableBoardLive" class="liveIndicator" hidden>Live</span></button>
-        <div class="sessionPanel" id="sessionPanel" aria-live="polite">
-          <div class="sessionLine">
-            <span class="sessionStatus" id="sessionStatus">Live sync: local-only mode</span>
-            <span class="sessionIdentity" id="sessionIdentity"></span>
-          </div>
-          <div class="sessionActions">
-            <button class="btn secondary" id="sessionCreate" type="button">Create Session</button>
-            <button class="btn secondary" id="sessionJoin" type="button">Join Session</button>
-            <button class="btn secondary" id="sessionLeave" type="button" hidden>Leave Session</button>
-          </div>
-        </div>
-        <button class="btn secondary" id="themeToggle" type="button" aria-pressed="false">Light Mode</button>
+        <button class="btn secondary" id="themeToggle" type="button" aria-pressed="true">Dark Mode</button>
         <button class="btn secondary" id="referenceSettingsOpen" type="button">Reference Settings</button>
         <div class="appStatus" id="appStatus" aria-live="polite"></div>
       </div>
@@ -48,37 +45,38 @@
         </div>
 
         <div class="homeCard">
+          <h2>Characters</h2>
+          <p class="hint">Characters are stored in this browser. Export JSON files for backups.</p>
+          <label class="field" for="libraryCharacterName">
+            <span>Current character name</span>
+            <input id="libraryCharacterName" type="text" autocomplete="off" />
+          </label>
+          <button class="btn secondary" id="renameCharacter" type="button">Rename current character</button>
+          <div id="characterLibrary" aria-live="polite"></div>
+          <button class="btn secondary" id="duplicateCharacter" type="button">Duplicate current character</button>
+          <button class="btn secondary" id="homeExportCharacter" type="button">Export current character (.json)</button>
+          <button class="btn secondary" id="homePreviewPdf" type="button">Preview character PDF</button>
+          <button class="btn secondary" id="homeExportPdf" type="button">Download character PDF</button>
+          <div class="libraryBackupRow">
+            <button class="btn secondary compactBtn" id="exportLibrary" type="button">Backup All Characters (.json)</button>
+            <label class="btn secondary compactBtn" for="importLibrary">Restore Backup (.json)</label>
+            <input id="importLibrary" type="file" accept="application/json,.json" hidden />
+          </div>
+        </div>
+
+        <div class="homeCard">
           <h2>Reference PDFs</h2>
           <a class="btn secondary" id="homeReferencePdfLink" href="#" target="_blank" rel="noopener" hidden>Open Reference PDFs</a>
           <div class="hint" id="homeReferencePdfHint">Set a Google Drive or local reference URL in Reference Settings.</div>
+          <div class="section">
+            <label class="btn secondary" for="localPlaybookPdf">Choose a playbook PDF</label>
+            <input id="localPlaybookPdf" type="file" accept="application/pdf,.pdf" hidden />
+            <a class="btn secondary" id="openLocalPlaybookPdf" target="_blank" rel="noopener" hidden>Open selected PDF</a>
+            <div class="hint" id="localPlaybookPdfStatus" role="status">No local PDF selected. Select it again after reloading the app.</div>
+            <div class="hint">The selected file stays on this device and is not included in character exports.</div>
+          </div>
         </div>
       </div>
-    </section>
-
-    <section id="viewTable" class="view" aria-label="Shared Table Board">
-      <main class="tableLayout">
-        <section class="panel">
-          <div class="panelHeader">
-            <h2>Shared Table Board</h2>
-            <div class="viewActions">
-              <button class="btn secondary" id="tableBack" type="button">Back</button>
-              <a class="btn secondary" id="tableReferencePdfLink" href="#" target="_blank" rel="noopener" hidden>Reference PDFs</a>
-            </div>
-          </div>
-          <div id="tableEmpty" class="tableEmpty">
-            <h3>Bring your table together</h3>
-            <p>Create or join a live session to share Team, character status, and activity.</p>
-            <div class="buttonRow">
-              <button class="btn primary" id="tableCreate" type="button">Create Session</button>
-              <button class="btn secondary" id="tableJoin" type="button">Join Session</button>
-            </div>
-            <p class="hint" id="tableEmptyHint"></p>
-          </div>
-          <div id="partyDashboardSection" hidden>
-            <div id="gmPartyDashboard"></div>
-          </div>
-        </section>
-      </main>
     </section>
 
     <!-- GM VIEW -->
@@ -93,13 +91,12 @@
           </div>
 
           <div class="tabBar" role="tablist" aria-label="GM console sections">
-            <button class="tabButton" type="button" role="tab" data-gm-tab="live" aria-selected="true">Live Table</button>
+            <button class="tabButton" type="button" role="tab" data-gm-tab="live" aria-selected="true">At the Table</button>
             <button class="tabButton" type="button" role="tab" data-gm-tab="prep" aria-selected="false">Prep &amp; World</button>
           </div>
 
           <div data-gm-panel="live">
           <div class="gmQuickBar">
-            <button class="btn secondary" id="gmOpenTable" type="button">Open Table Board</button>
             <div id="gmPanicButton"></div>
           </div>
           <details class="section gmReferenceDetails">
@@ -160,6 +157,7 @@
           <h2>Character Sheet</h2>
           <div class="viewActions">
             <button class="btn secondary" id="navHome" type="button">Home</button>
+            <button class="btn secondary" id="createBack" type="button">Back</button>
             <button class="btn" id="changePlaybook" type="button">Change Playbook</button>
             <button class="btn primary" id="createNext" type="button">Next</button>
             <button class="btn" id="editCharacter" type="button">Edit Character</button>
@@ -167,30 +165,55 @@
           </div>
         </div>
 
+        <nav class="builderStepper setupOnly" id="builderStepper" aria-label="Character creation steps">
+          <button class="builderStepBtn" type="button" data-builder-nav="playbook" aria-current="step">1. Playbook</button>
+          <button class="builderStepBtn" type="button" data-builder-nav="identity">2. Identity &amp; Powers</button>
+          <button class="builderStepBtn" type="button" data-builder-nav="labels">3. Labels</button>
+          <button class="builderStepBtn" type="button" data-builder-nav="moves">4. Moves &amp; Tracker</button>
+          <button class="builderStepBtn" type="button" data-builder-nav="story">5. Story &amp; Finish</button>
+        </nav>
+
+        <div class="setupOnly" id="creationChecklist"></div>
+
         <div class="sheetIdentity playOnly">
-          <strong id="sheetHeroName">Unnamed Hero</strong>
-          <span id="sheetPlaybookName"></span>
+          <div class="playbookBannerRibbon">
+            <span id="sheetPlaybookName" class="playbookBannerTitle">THE BEACON</span>
+            <a id="playbookPdfPlayLink" class="playbookBannerPdf" href="#" target="_blank" rel="noopener" hidden>Playbook PDF</a>
+          </div>
+          <div class="playbookNameLines">
+            <div class="playbookNameLine">
+              <span class="playbookNameCaption">Hero Name</span>
+              <strong id="sheetHeroName">Unnamed Hero</strong>
+            </div>
+            <div class="playbookNameLine" id="sheetRealNameRow">
+              <span class="playbookNameCaption">Real Name</span>
+              <span id="sheetRealName">—</span>
+            </div>
+          </div>
+          <div id="playbookDisplay" class="srOnly"></div>
         </div>
         <div class="tabBar playOnly" role="tablist" aria-label="Character sheet sections">
           <button class="tabButton" type="button" role="tab" data-sheet-tab="play" aria-selected="true">Play</button>
+          <button class="tabButton" type="button" role="tab" data-sheet-tab="playbook" aria-selected="false">Playbook</button>
           <button class="tabButton" type="button" role="tab" data-sheet-tab="story" aria-selected="false">Story &amp; Influence</button>
           <button class="tabButton" type="button" role="tab" data-sheet-tab="growth" aria-selected="false">Growth &amp; Notes</button>
         </div>
 
-        <div class="createPlaybookOnly setupOnly">
-          <div class="section">
-            <h3>Step 1: Choose Playbook</h3>
-            <label class="field">
+        <div class="createPlaybookOnly setupOnly" data-builder-step="playbook">
+          <div class="section" data-builder-step="playbook">
+            <h3>Step 1: Choose Your Playbook</h3>
+            <div id="playbookGallery"></div>
+            <label class="field srOnly">
               <span>Playbook</span>
               <select id="playbook"></select>
             </label>
             <a id="playbookPdfSelectLink" class="hint" href="#" target="_blank" rel="noopener" hidden>Open selected playbook PDF</a>
-            <div class="hint">Next: fill in your character details and playbook choices.</div>
+            <div class="hint">Pick an archetype card above, then click Next to customize your hero.</div>
           </div>
         </div>
 
         <div class="createDetailsOnly">
-          <div class="fieldGrid setupOnly">
+          <div class="fieldGrid setupOnly" data-builder-step="identity">
             <label class="field">
               <span>Character Name</span>
               <input id="characterName" type="text" autocomplete="off" />
@@ -211,69 +234,136 @@
               <div class="staticValue" id="playbookCreateDisplay"></div>
               <a id="playbookPdfCreateLink" class="hint" href="#" target="_blank" rel="noopener" hidden>Open selected playbook PDF</a>
             </div>
-
-            <div class="field playOnly">
-              <span>Playbook</span>
-              <div class="staticValue" id="playbookDisplay"></div>
-              <a id="playbookPdfPlayLink" class="hint" href="#" target="_blank" rel="noopener" hidden>Open selected playbook PDF</a>
-            </div>
           </div>
 
-          <div class="section" data-sheet-panel="play">
-            <h3>Labels</h3>
+          <div class="section playOnly" data-sheet-panel="play" id="playbookSpotlightSection">
+            <div id="playbookSpotlight"></div>
+          </div>
+
+          <div class="section" data-sheet-panel="play" data-builder-step="labels" id="labelsSection">
+            <div class="sectionHeaderRow">
+              <h3>Labels</h3>
+              <div class="shiftModeStatus" id="shiftModeStatus">Tap ▲ on one Label and ▼ on another to shift</div>
+            </div>
+            <div class="setupOnly" id="creationLabelBonus"></div>
             <div class="labels" id="labels"></div>
-            <div class="hint">Labels are capped from -2 to +3.</div>
+            <details class="shiftSection playOnly" id="manualShiftDetails">
+              <summary>Dropdown Shift Labels (capped -2 to +3)</summary>
+              <div class="shiftRow">
+                <label class="field small">
+                  <span>Up</span>
+                  <select id="shiftUp"></select>
+                </label>
+                <label class="field small">
+                  <span>Down</span>
+                  <select id="shiftDown"></select>
+                </label>
+                <button class="btn" id="applyShift" type="button">Apply Shift</button>
+              </div>
+              <div class="hint">If a shift would go past the cap, the label stays capped and you must mark a condition.</div>
+            </details>
           </div>
 
-          <div class="section shiftSection" data-sheet-panel="play">
-            <h3>Shift Labels</h3>
-            <div class="shiftRow">
-              <label class="field small">
-                <span>Up</span>
-                <select id="shiftUp"></select>
-              </label>
-              <label class="field small">
-                <span>Down</span>
-                <select id="shiftDown"></select>
-              </label>
-              <button class="btn" id="applyShift" type="button">Apply Shift</button>
+          <div class="section" data-sheet-panel="play" id="conditionsSection">
+            <div class="sectionHeaderRow">
+              <h3>Conditions</h3>
+              <span class="conditionCountBadge" id="conditionCountBadge">0/5 Marked</span>
             </div>
-            <div class="hint">If a shift would go past the cap, the label stays capped and you must mark a condition.</div>
-          </div>
-
-          <div class="section" data-sheet-panel="play">
-            <h3>Conditions</h3>
             <div class="conditions" id="conditions"></div>
             <div class="hint" id="commonConditionClearHint"></div>
           </div>
 
-          <details class="section" id="playbookTracker" data-sheet-panel="play">
-            <summary>Playbook Tracker</summary>
+          <details class="section" id="playbookTracker" data-sheet-panel="playbook" data-builder-step="moves">
+            <summary id="playbookTrackerTitle">Playbook Tracker</summary>
             <div id="playbookEdgeArea" class="edgeArea">
               <div class="muted">Select a playbook to see custom trackers.</div>
             </div>
           </details>
 
-          <div class="section setupOnly">
-            <h3>Selected Playbook Moves</h3>
-            <div id="playbookMoves" class="movesChecklist"></div>
-            <div class="hint">Only selected roll-type moves appear in the Action Selector.</div>
+          <div class="section playOnly" data-sheet-panel="playbook">
+            <h3>Playbook moves</h3>
+            <div id="playbookSheetMoves" class="movesChecklist"></div>
           </div>
 
-          <div class="section" data-sheet-panel="story">
-            <h3>Look & Abilities</h3>
+          <div class="section setupOnly" data-builder-step="moves">
+            <h3>Selected Playbook Moves</h3>
+            <div id="playbookMoves" class="movesChecklist"></div>
+            <div class="hint">Only selected playbook moves appear on your Play sheet.</div>
+          </div>
+
+          <div class="section playOnly" data-sheet-panel="play" id="actionsMovesSection">
+            <div class="sectionHeaderRow">
+              <h3>Moves &amp; 2d6 Modifiers</h3>
+            </div>
+
+            <div class="tableModifiersBar" id="tableModifiersBar">
+              <div class="tableModGroup teamGroup">
+                <span class="compactModLabel">Team</span>
+                <div class="stepperControl">
+                  <button class="btn secondary stepperBtn" id="teamPoolDec" type="button" aria-label="Decrease Team pool">−</button>
+                  <input id="teamPool" type="number" min="0" step="1" aria-label="Team pool" />
+                  <button class="btn secondary stepperBtn" id="teamPoolInc" type="button" aria-label="Increase Team pool">+</button>
+                </div>
+                <button class="btn secondary compactBtn" id="enterBattleOpen" type="button">Enter Battle</button>
+                <button class="btn secondary compactBtn" id="resetTeamPool" type="button" title="When time passes, reset Team to 1">Reset (1)</button>
+              </div>
+              <div class="tableModGroup modsGroup">
+                <label class="modTogglePill" id="influenceBonusRow" title="In Masks, holding Influence over your target adds +1 to moves targeting them">
+                  <input id="hasInfluenceOverTarget" type="checkbox" />
+                  <span>Influence (+1)</span>
+                </label>
+                <label class="modTogglePill" id="bullHeartOngoingRow" hidden title="+1 ongoing when impressing your Love or frustrating your Rival">
+                  <input id="bullHeartOngoing" type="checkbox" />
+                  <span>Bull’s Heart (+1)</span>
+                </label>
+                <label class="compactModField">
+                  <span>Forward</span>
+                  <input id="forward" type="number" step="1" value="0" />
+                </label>
+                <button class="btn secondary compactBtn" id="forwardPlusOneBtn" type="button" title="Add +1 Forward for your next move">+1 Fwd</button>
+                <button class="btn secondary compactBtn" id="clearForwardBtn" type="button" title="Clear +Forward after rolling" hidden>Clear Fwd</button>
+                <label class="compactModField">
+                  <span>Ongoing</span>
+                  <input id="ongoingMod" type="number" step="1" value="0" />
+                </label>
+                <label class="compactModField">
+                  <span>Other</span>
+                  <input id="otherMod" type="number" step="1" value="0" />
+                </label>
+              </div>
+              <div class="influencePeekStrip" id="influencePeekStrip" aria-label="People you have Influence over"></div>
+            </div>
+
+            <div class="moveCategoryBar" id="moveCategoryBar" role="tablist" aria-label="Move categories">
+              <button class="categoryPill" type="button" data-move-cat="all" aria-selected="true">All</button>
+              <button class="categoryPill" type="button" data-move-cat="basic" aria-selected="false">Basic</button>
+              <button class="categoryPill" type="button" data-move-cat="playbook" aria-selected="false">Playbook</button>
+              <button class="categoryPill" type="button" data-move-cat="special" aria-selected="false">Special</button>
+              <button class="categoryPill" type="button" data-move-cat="adult" aria-selected="false" id="moveCatAdultBtn" hidden>Adult</button>
+            </div>
+            <label class="field">
+              <span class="srOnly">Filter moves</span>
+              <input id="playbookMoveFilter" type="search" placeholder="Search moves (e.g. Engage, Pierce, Burn)..." />
+            </label>
+            <div id="playbookQuickActions" class="moveCardsList"></div>
+            <div class="hint">Add the badge on the right to your physical 2d6 roll. Click a move to view its 10+ / 7–9 / 6- outcomes.</div>
+          </div>
+
+          <div class="section" data-sheet-panel="story" data-builder-step="identity">
+            <h3>Look &amp; Abilities</h3>
             <label class="field">
               <span>Look</span>
-              <textarea id="look" rows="3" placeholder="Describe your look..."></textarea>
+              <textarea id="look" rows="3" placeholder="Describe your look, costume, and vibe..."></textarea>
             </label>
             <label class="field">
               <span>Abilities</span>
               <textarea id="abilities" rows="3" placeholder="List abilities (one per line)..."></textarea>
             </label>
+            <div id="abilitySuggestionChips" class="builderChipsArea"></div>
             <div id="abilitiesSuggestedHint" class="hint">Suggested abilities appear here when you choose a playbook.</div>
           </div>
 
-          <div class="section" data-sheet-panel="story">
+          <div class="section" data-sheet-panel="story" data-builder-step="story">
             <h3>Backstory</h3>
             <label class="field">
               <span id="backstoryLabel1">Question 1</span>
@@ -297,7 +387,7 @@
             </label>
           </div>
 
-          <div class="section" data-sheet-panel="story">
+          <div class="section" data-sheet-panel="story" data-builder-step="story">
             <h3>Team, Relationships, Influence</h3>
             <label class="field">
               <span id="teamHistoryLabel">When our team first came together...</span>
@@ -323,10 +413,20 @@
             </label>
           </div>
 
-          <div class="section potentialSection" data-sheet-panel="play">
-            <h3>Potential</h3>
-            <div id="potentialTrack" class="movesChecklist"></div>
+          <div class="section potentialSection" data-sheet-panel="play" id="potentialSection">
+            <div class="potentialInlineHeader">
+              <h3>Potential</h3>
+              <div class="potentialControls">
+                <div id="potentialTrack" class="potentialBoxes"></div>
+                <button class="btn secondary compactBtn" id="markPotentialMissBtn" type="button" title="Rolled 6 or less? Mark Potential">+1 (6- Miss)</button>
+              </div>
+            </div>
             <div class="hint" id="potentialHint"></div>
+            <div id="playMomentBanner" class="playMomentBanner" hidden></div>
+            <details class="teamMovesDetails" id="teamMovesSection">
+              <summary>Team Moves (Celebration &amp; Vulnerability)</summary>
+              <div id="playTeamMoves" class="playTeamMoves"></div>
+            </details>
           </div>
 
           <div class="section" id="momentOfTruthSection" data-sheet-panel="growth">
@@ -350,113 +450,12 @@
 
           <div class="footerRow" data-sheet-panel="growth">
             <button class="btn" id="exportCharacter" type="button">Export Character (.json)</button>
+            <button class="btn" id="previewCharacterPdf" type="button">Preview character PDF</button>
+            <button class="btn" id="exportCharacterPdf" type="button">Download character PDF</button>
           </div>
         </div>
       </section>
       </div>
-
-      <div
-        class="splitter"
-        id="splitterLC"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize character sheet and action engine"
-        aria-describedby="splitterHint"
-        tabindex="0"
-      ></div>
-      <div id="splitterHint" class="srOnly">Use arrow keys or drag to resize the character sheet and action engine panels.</div>
-
-      <!-- CENTER: Action Engine -->
-      <section class="panel" id="panelAction" aria-label="Action engine">
-        <h2>Action Engine</h2>
-
-        <div class="section">
-          <div class="toggleRow">
-            <div class="toggleLabel">Dice Mode</div>
-            <div class="toggle">
-              <label>
-                <input type="radio" name="diceMode" value="manual" />
-                Manual Physical Dice
-              </label>
-              <label>
-                <input type="radio" name="diceMode" value="virtual" />
-                Virtual App Dice
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div class="section">
-          <label class="field">
-            <span>Action</span>
-            <select id="actionSelector"></select>
-          </label>
-
-          <div class="preRoll" id="preRoll">
-            <div class="muted">Select an action to see the math.</div>
-          </div>
-
-          <div class="teamBar">
-            <label class="field small">
-              <span>Team</span>
-              <input id="teamPool" type="number" min="0" step="1" />
-            </label>
-            <div id="sharedTeamControls" hidden>Team <strong id="sharedTeamPoolValue">1</strong></div>
-            <button class="btn secondary" id="actionOpenTable" type="button">Open Table Board</button>
-          </div>
-          <details class="modifierDetails">
-          <summary>Modifiers &amp; Team</summary>
-          <div class="modifiers">
-            <label class="field small">
-              <span>Forward Mod (consumed)</span>
-              <input id="forward" type="number" step="1" value="0" />
-            </label>
-            <label class="field small">
-              <span>Ongoing Mod</span>
-              <input id="ongoingMod" type="number" step="1" />
-            </label>
-            <label class="field small">
-              <span>Spend 1 Team (+1)</span>
-              <input id="spendTeam" type="checkbox" />
-            </label>
-            <label class="field small" id="teamSpendPlus2Row" hidden>
-              <span>Spend Team (+2)</span>
-              <input id="teamSpendPlus2" type="checkbox" />
-            </label>
-            <label class="field small" id="bullHeartOngoingRow" hidden>
-              <span>Bull’s Heart (+1)</span>
-              <input id="bullHeartOngoing" type="checkbox" />
-            </label>
-            <label class="field small">
-              <span>Other Mod</span>
-              <input id="otherMod" type="number" step="1" />
-            </label>
-          </div>
-          </details>
-
-          <div class="rollArea">
-            <div id="overrideArea" class="overrideArea" hidden></div>
-
-            <div id="virtualRoll" class="rollBox" hidden>
-              <button class="btn primary" id="rollVirtual" type="button">ROLL 2d6</button>
-            </div>
-            <div id="manualRoll" class="rollBox" hidden>
-              <label class="field">
-                <span>2d6 Total</span>
-                <input id="manualDiceTotal" type="number" min="2" max="12" step="1" />
-              </label>
-              <button class="btn primary" id="rollManual" type="button">Calculate Result</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="section">
-          <h3>Resolution</h3>
-          <div class="resolution" id="resolution">
-            <div class="muted">No roll yet.</div>
-          </div>
-        </div>
-      </section>
 
       <!-- RIGHT: Rules Reference -->
       <section class="panel rulesPanel" id="panelRules" aria-label="Rules reference">
@@ -464,6 +463,10 @@
           <h2>Rules Reference</h2>
           <button class="btn secondary" id="toggleRules" type="button">Close</button>
         </div>
+        <label class="field rulesSearchField">
+          <span class="srOnly">Search rules</span>
+          <input id="rulesSearch" type="search" placeholder="Search moves, Team, Influence, Conditions..." />
+        </label>
         <div id="rulesReference" class="rules"></div>
       </section>
     </main>
@@ -502,23 +505,17 @@
     <dialog id="enterBattleDialog" class="appDialog" aria-labelledby="enterBattleTitle">
       <form method="dialog" class="confirmCard" id="enterBattleForm">
         <h2 id="enterBattleTitle">Enter Battle</h2>
-        <p>Start with 1 Team, then apply the table circumstances.</p>
+        <p>Start by adding 2 Team to the pool, then apply the table circumstances.</p>
         <label class="field small"><input id="battleLeaderInfluence" type="checkbox" /><span>Leader has Influence over every teammate (+1)</span></label>
-        <label class="field small"><input id="battleSamePurpose" type="checkbox" /><span>Everyone has the same purpose (+1)</span></label>
-        <label class="field small"><input id="battleMistrustLeader" type="checkbox" /><span>The team mistrusts its leader (-1)</span></label>
+        <label class="field small"><input id="battleSamePurpose" type="checkbox" /><span>Everyone has the same purpose in the fight (+1)</span></label>
+        <label class="field small"><input id="battleMistrustLeader" type="checkbox" /><span>Any team member mistrusts the leader or team (-1)</span></label>
+        <label class="field small"><input id="battleIllPrepared" type="checkbox" /><span>Team is ill-prepared or off-balance (-1)</span></label>
+        <label class="field small"><input id="battleLeaderMarksCondition" type="checkbox" /><span>Leader marks a Condition to avoid removing 1 Team (+1)</span></label>
         <div class="confirmActions">
           <button class="btn secondary" id="enterBattleCancel" type="button">Cancel</button>
           <button class="btn primary" id="enterBattleConfirm" type="submit">Add Team</button>
         </div>
       </form>
-    </dialog>
-
-    <dialog id="gmCommandDialog" class="appDialog" aria-labelledby="gmCommandTitle">
-      <div class="confirmCard">
-        <h2 id="gmCommandTitle">GM Prompt</h2>
-        <p id="gmCommandMessage"></p>
-        <div id="gmCommandActions" class="confirmActions"></div>
-      </div>
     </dialog>
 
     <dialog id="endSessionDialog" class="appDialog" aria-labelledby="endSessionTitle">
@@ -543,9 +540,22 @@
       </div>
     </dialog>
 
+    <dialog id="pdfPreviewDialog" class="appDialog pdfPreviewDialog" aria-labelledby="pdfPreviewTitle">
+      <div class="dialogShell pdfPreviewShell">
+        <div class="panelHeader">
+          <h2 id="pdfPreviewTitle">Character PDF preview</h2>
+          <form method="dialog"><button class="btn secondary" type="submit">Close preview</button></form>
+        </div>
+        <p class="hint">This is a printable snapshot, not an editable character file. Use JSON for backups.</p>
+        <a id="pdfPreviewDownload" class="btn secondary" download>Download this snapshot</a>
+        <iframe id="pdfPreviewFrame" title="Character PDF preview"></iframe>
+      </div>
+    </dialog>
+
     <div id="toastRegion" class="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="firebase-env.js"></script>
-    <script type="module" src="app.js"></script>
+    <script src="vendor/pdf/pdf-lib.min.js"></script>
+    <script src="vendor/pdf/fontkit.umd.min.js"></script>
+    <script type="module" src="app.js?v=playbook-overhaul-2"></script>
   </body>
 </html>

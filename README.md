@@ -1,91 +1,68 @@
 # MASK-ON
 
-MASK-ON is a local-first smart character sheet and roll calculator for Masks: A New Generation.
+MASK-ON is a **100% local, offline-first** interactive playbook and character sheet for *Masks: A New Generation*, built for in-person play around the table with physical 2d6 dice. No accounts, no servers, and no internet connection required.
+
+## How to Download & Play (3 Steps)
+
+1. **Download**: Click the green **Code** button on GitHub → **Download ZIP** (or clone with `git clone https://github.com/tnrss/MASK-ON.git`).
+2. **Unzip**: Extract the folder somewhere convenient (like `Documents/MASK-ON`).
+3. **Launch**:
+   - **macOS**: Double-click **`Start-MASK-ON.command`** *(first time only: right-click → **Open** if macOS asks to confirm)*.
+   - **Windows**: Double-click **`Start-MASK-ON.bat`**.
+   - **Linux**: Run **`./Start-MASK-ON.sh`**.
+
+MASK-ON opens automatically at `http://127.0.0.1:8420`. Because the launcher always uses the same local port (`8420`), your browser automatically keeps all of your saved characters across sessions!
+
+> **Tip**: Always use the launcher rather than double-clicking `index.html` directly, since browsers block local JSON/font loading over `file://`.
+> If you prefer starting it manually from a terminal: `python3 -m http.server 8420 --bind 127.0.0.1` and open `http://127.0.0.1:8420`.
+
+---
 
 ## Features
 
-- Character sheet with playbook-specific fields and trackers
-- Shared Table Board for the session's Team pool, roster, activity, broadcasts, and references
-- Character sheet tabs for play, story and influence, and growth and notes
-- GM console tabs for live tools and preparation
-- Action engine with manual or virtual 2d6 rolling
-- Rule resolution output by result tier (10+, 7-9, 6-)
-- Character creation in a native modal dialog over the Home view
-- Custom confirm dialog and toast notifications (no browser alert/confirm popups)
-- Local autosave in browser
-- Export and import character JSON files
+- **Authentic Masks Playbook Layout** — Crisp white paper theme with Steel Blue and Dark Yellow accents (plus Dark Mode and print-friendly `Cmd+P` / `Ctrl+P` support), horizontal `-2 -1 0 +1 +2 +3` Label scales, inline Potential boxes with a `+1 (6- Miss)` button, and a 2-column open playbook spread.
+- **Live `2d6 +X` Modifier Boxes** — Every rollable move (Basic, Playbook, Special, Nova Burn, Innocent Path, and unlocked Adult Moves) shows a bold right-aligned `2d6 +X` modifier box that updates live with Labels, Condition penalties (`-2`), Influence (`+1`), Forward (`+1 Fwd` / `Clear Fwd`), Ongoing, Bull's Heart, and inline Label overrides.
+- **At-the-Table Ergonomics** — Team Pool `−` / `+` steppers, **Enter Battle** calculator, clickable **Influence Peek** chips right on the Play tab, grouped Move headings, unlocked **Moment of Truth** banner, and collapsible **Team Moves** (celebration & vulnerability) per playbook.
+- **5-Step Guided Character Builder** — Filterable 20-playbook gallery, clickable ability suggestion chips, one-click starting `+1` Label bonus, tailored backstory/relationship/Influence prompts, and live creation checklist.
+- **Pinned Playbook Spotlight & Trackers** — All 20 playbooks have custom trackers and quick controls right on the Play tab (Burn/Flares, Doom Track, Beacon Drives, Bull's Heart, Brain Shame, Protégé Resources, Scion Respect, Star Audience, Joined Partner, etc.).
+- **Local Character Library & Full Backups** — Autosaves locally in your browser. Switch, rename, duplicate, or delete characters on Home; export/import single character `.json` files, **Backup / Restore All Characters (.json)**, and preview or download printable playbook-scoped `.pdf` snapshots.
+- **Local GM Console** — Villains with condition moves, dynamic arcs, hooks, Session 1 tracker, supporting cast NPCs, locations, and quick GM panic moves.
+- **Searchable Rules Reference** — Collapsible side drawer covering Basic, Special, Team, Influence, Conditions, End of Session, and Adult moves.
 
-## Recent UI updates
+---
 
-- Create flow now opens in a native dialog while keeping Home visible behind it.
-- Validation and status notifications use in-app toasts.
-- Creation-dialog notifications render inside the dialog top layer so they stay visible during setup.
-- Theme contrast was adjusted so text remains readable in both dark and light modes.
+## Project Structure
 
-## Run locally
-
-This project is static HTML/CSS/JS and must be served over HTTP so the app can load its game data.
-
-### Serve locally
-
-From the project folder:
-
-```bash
-python3 -m http.server 8080
-```
-
-Then open:
-
-http://localhost:8080
-
-## Downloading from GitHub (for users)
-
-Users can get this app in either way:
-
-- Download ZIP: GitHub repo page -> Code -> Download ZIP
-- Clone with git:
-
-```bash
-git clone https://github.com/tnrss/MASK-ON.git
-cd MASK-ON
-```
-
-Then run with one of the local methods above.
-
-## Project structure
-
-- index.html: app layout and UI structure
-- styles.css: visual theme and component styling
-- app.js: app bootstrap, view orchestration, and event wiring
-- constants.js: static rules/constants catalogs
-- data.js: module-owned loaded game data
-- state.js: default state shape and state normalization helpers
-- mechanics.js: shared helper functions
-- roll.js: move lookup and roll computation helpers
-- ui/: modular panel renderers and UI context wiring
-- docs/: architecture and maintenance documentation
-- masks_game_data.json: move and rules data
-- rules/: user-supplied rules PDFs (not redistributed in this repo)
-- playbooks/: user-supplied playbook PDFs (not redistributed in this repo)
-- dice_images/: SVG dice faces
-- Masks Digital Companion Master Document.md: canonical implementation blueprint
-
-## Architecture docs
-
-- docs/architecture-overview.md: high-level module ownership and layering
-- docs/state-lifecycle.md: load/mutate/persist/import/export state flow
-- docs/roll-resolution.md: roll and modifier calculation pipeline
-- docs/gm-tools-architecture.md: GM tools state and rendering model
-- docs/README.md: docs index
+- `Start-MASK-ON.command` / `Start-MASK-ON.bat` / `Start-MASK-ON.sh`: one-click local launchers (fixed port `8420`)
+- `index.html`: app layout and UI structure
+- `styles.css`: playbook visual theme, responsive 2-column spread, and print stylesheet
+- `app.js`: app bootstrap, view orchestration, live modifier rendering, and event wiring
+- `constants.js`: static rules/constants catalogs, Team Moves, and 20-playbook metadata/prompts
+- `data.js`: module-owned loaded game data
+- `state.js`: default state shape and state normalization helpers
+- `mechanics.js`: pure rules helpers (Label shift planning, Potential tracking, etc.)
+- `roll.js`: move lookup, Label override resolution, and live modifier calculation
+- `character-library.js`: multi-character `localStorage` library with full backup/restore
+- `character-pdf.js`: playbook-scoped printable PDF snapshot generator
+- `playbook-sheet.js`: per-playbook custom field definitions
+- `sheet-moves.js`: selected/borrowed/Joined move resolver
+- `ui/`: modular renderers (`character-builder.js`, `playbook-spotlight.js`, `rules-reference.js`, `gm-tools.js`, `context.js`)
+- `docs/`: architecture and maintenance documentation
+- `masks_game_data.json`: move and rules data
+- `vendor/pdf/`: bundled local PDF generation runtime and DejaVuSans font
 
 ## Reference PDFs
 
-PDF files are excluded from Git. Open **Reference Settings** and set a Google Drive folder URL or a site-relative reference URL. Offline, the setting is local to the device. When the GM creates a live session or saves the setting during one, it is shared with the table and shown on the Table Board. Participants still need permission to access the folder; local file paths may not work on other devices. The app does not bundle or host third-party rulebook/playbook PDFs. Google Drive permissions remain controlled by the owner of that folder.
+Third-party rulebook and playbook PDFs are excluded from Git. Players can optionally choose a local playbook PDF from their device on Home to open it in a browser tab, or save a local reference link in **Reference Settings**. Files stay strictly on your device and are never included in character exports.
 
 ## Tests
 
-Run the core suite with `npm test`. The Firestore rules suite uses the emulator: install the dev dependencies with `npm install`, install a Java runtime, then run `npm run test:rules`. The rules test uses the emulator on port 8081.
+Run the unit test suite with Node (zero external services required):
+
+```bash
+npm test
+```
 
 ## License
 
-This project is licensed under the MIT License. See LICENSE.
+This project is licensed under the MIT License. See `LICENSE`.

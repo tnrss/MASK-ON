@@ -22,4 +22,3 @@ This folder keeps planning and maintenance docs out of the app root.
 ## Archive contents
 
 - archive/Playbook Content Reference.md: prior playbook UI/content reference.
-- archive/explicitplaybookcontent.md: long-form transcribed source text.
