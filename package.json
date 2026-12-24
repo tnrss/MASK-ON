@@ -1,6 +1,7 @@
 {
   "type": "module",
   "scripts": {
+    "build": "node scripts/build-standalone.mjs",
     "test": "node --test test/core.test.js"
   },
   "dependencies": {

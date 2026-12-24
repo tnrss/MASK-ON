@@ -679,7 +679,11 @@ function setView(view, { updateHash = true, replace = true, render = true } = {}
   if (updateHash) {
     const next = `#${v}`;
     if (replace) {
-      window.history.replaceState(null, '', next);
+      try {
+        window.history.replaceState(null, '', next);
+      } catch {
+        window.location.hash = next;
+      }
     } else {
       window.location.hash = next;
     }
@@ -946,7 +950,10 @@ function loadStateFromStorage() {
         setState(sanitizeExternalState(parsed));
       }
     }
-    characterLibrary = createCharacterLibrary(window.localStorage, STORAGE_KEY, () => crypto.randomUUID());
+    const makeCharId = () => (globalThis.crypto?.randomUUID
+      ? globalThis.crypto.randomUUID()
+      : `char-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+    characterLibrary = createCharacterLibrary(window.localStorage, STORAGE_KEY, makeCharId);
     const active = characterLibrary.load(state);
     assertSupportedCharacterVersion(active);
     setState(sanitizeExternalState(active));
@@ -1069,15 +1076,24 @@ async function prepareCharacterPdf() {
   flushPendingAutosave();
   const character = stateForExport();
   const playbookName = gameData?.playbooks?.[character.playbook]?.name;
-  const response = await fetch('./vendor/pdf/DejaVuSans.ttf');
-  if (!response.ok) throw new Error(`Could not load the PDF font (HTTP ${response.status}).`);
+  let fontBytes;
+  if (typeof window.__MASK_ON_EMBEDDED_FONT_BASE64__ === 'string' && window.__MASK_ON_EMBEDDED_FONT_BASE64__) {
+    const binary = window.atob(window.__MASK_ON_EMBEDDED_FONT_BASE64__);
+    const bytesArr = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytesArr[i] = binary.charCodeAt(i);
+    fontBytes = bytesArr;
+  } else {
+    const response = await fetch('./vendor/pdf/DejaVuSans.ttf');
+    if (!response.ok) throw new Error(`Could not load the PDF font (HTTP ${response.status}).`);
+    fontBytes = await response.arrayBuffer();
+  }
   const bytes = await createCharacterPdf({
     character,
     playbookName,
     gameData,
     pdfLib: window.PDFLib,
     fontkit: window.fontkit,
-    fontBytes: await response.arrayBuffer(),
+    fontBytes,
   });
   return { bytes, filename: `${safeFilename(character.characterName)}_masks.pdf` };
 }
@@ -6121,11 +6137,15 @@ async function init() {
   wireLayoutEvents();
 
   try {
-    const resp = await fetch('./masks_game_data.json', { cache: 'no-store' });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    setGameData(await resp.json());
+    if (window.__MASK_ON_EMBEDDED_GAME_DATA__) {
+      setGameData(structuredClone(window.__MASK_ON_EMBEDDED_GAME_DATA__));
+    } else {
+      const resp = await fetch('./masks_game_data.json', { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      setGameData(await resp.json());
+    }
   } catch (e) {
-    setStatus('Failed to load masks_game_data.json. If you opened this via file://, serve the folder with a local web server.');
+    setStatus('Failed to load masks_game_data.json. Double-click MASK-ON.html for offline play without a server.');
     // Keep UI usable for basic state editing.
     return;
   }
