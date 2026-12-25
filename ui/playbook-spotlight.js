@@ -3,7 +3,6 @@ import {
   BEACON_DRIVES,
   DOOMED_DOOMSIGNS,
   NOVA_FLARES,
-  NOVA_BURN_MOVE,
   PROTEGE_RESOURCES,
 } from '../constants.js';
 import { PLAYBOOK_SHEETS } from '../playbook-sheet.js';
@@ -30,7 +29,6 @@ export function renderPlaybookSpotlight({
   onSave,
   onRefresh,
   onOpenPlaybookTab,
-  onTriggerAction,
   onMarkPotential,
   onStrikeBeaconDrive,
   onToast,
@@ -83,7 +81,7 @@ export function renderPlaybookSpotlight({
     });
     const markedConds = Object.values(state.conditions || {}).filter(Boolean).length;
     const chargeBadge = makePill(`Charge Up: 2d6 +${markedConds}`, 'warn');
-    chargeBadge.title = 'Roll 2d6 + marked Conditions to charge up Burn (10+: 3 Burn, 7-9: 3 Burn + mark Condition, 6-: 2 Burn + mark 3 Conditions)';
+    chargeBadge.title = 'Roll 2d6 + marked Conditions to charge up Burn (10+: 3 Burn; 7–9: 3 Burn & mark a Condition; 6-: 2 Burn & GM marks a Condition)';
     const reset = makeEl('button', 'btn secondary compactBtn', 'End Scene (0)');
     reset.type = 'button';
     reset.disabled = burn === 0;

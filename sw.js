@@ -2,7 +2,7 @@
  * Pre-caches the entire playbook app, game data, and local PDF runtime so it
  * works 100% offline at the table while seamlessly picking up updates when online.
  */
-const CACHE_NAME = 'mask-on-pwa-v1';
+const CACHE_NAME = 'mask-on-pwa-v2';
 
 const PRECACHE_ASSETS = [
   './',

@@ -460,8 +460,18 @@ function openEnterBattleDialog() {
   if (els.enterBattleDialog && !els.enterBattleDialog.open) els.enterBattleDialog.showModal();
 }
 
-function resetStateForPlaybookSwitch() {
+function resetTransientTableUi() {
   pendingShift = { up: null, down: null };
+  activeInfluenceTargetId = '';
+  if (els.hasInfluenceOverTarget) els.hasInfluenceOverTarget.checked = false;
+  if (els.bullHeartOngoing) els.bullHeartOngoing.checked = false;
+  if (els.otherMod) els.otherMod.value = '0';
+  const filter = document.getElementById('playbookMoveFilter');
+  if (filter) filter.value = '';
+}
+
+function resetStateForPlaybookSwitch() {
+  resetTransientTableUi();
   state.selectedMoves = [];
   state.otherPlaybookMoves = [];
   state.labelChoiceByBasicMove = {};
@@ -471,9 +481,6 @@ function resetStateForPlaybookSwitch() {
   state.forwardMod = 0;
   if (els.ongoingMod) els.ongoingMod.value = '0';
   if (els.forward) els.forward.value = '0';
-  if (els.hasInfluenceOverTarget) els.hasInfluenceOverTarget.checked = false;
-  if (els.bullHeartOngoing) els.bullHeartOngoing.checked = false;
-  if (els.otherMod) els.otherMod.value = '0';
 
   // Reset playbook-scoped toggles so they do not apply after switching playbooks.
   if (isPlainObject(state.janus)) state.janus.gameFaceActive = false;
@@ -1032,6 +1039,7 @@ function renderCharacterLibrary() {
             assertSupportedCharacterVersion(character);
             sanitizeExternalState(character);
           });
+          resetTransientTableUi();
           setState(sanitizeExternalState(next));
           renderAll();
           setStatus('Character selected.');
@@ -1156,6 +1164,7 @@ async function importCharacterFile(file) {
 
     if (!characterLibrary) throw new Error('Character library is unavailable.');
     characterLibrary.add(next);
+    resetTransientTableUi();
     setState(next);
     renderAll();
     setStatus('Character imported successfully.');
@@ -1203,6 +1212,7 @@ async function importLibraryBackupFile(file) {
     assertSupportedCharacterVersion(character);
     return sanitizeExternalState(character);
   });
+  resetTransientTableUi();
   setState(sanitizeExternalState(active));
   renderAll();
   setStatus(`Restored ${count} character${count === 1 ? '' : 's'} from backup.`);
@@ -5200,8 +5210,22 @@ function renderPlaybookQuickActions() {
   const query = (document.getElementById('playbookMoveFilter')?.value || '').trim().toLowerCase();
   const signed = (n) => `${n >= 0 ? '+' : ''}${n}`;
 
+  const replacedMoveIds = new Set();
+  if (state.playbook === 'the_innocent') {
+    const replacementMap = {
+      replace_comfort_or_support: 'comfort_or_support',
+      replace_defend_someone: 'defend_someone',
+      replace_provoke_someone: 'provoke_someone',
+      replace_reject_influence: 'reject_influence',
+    };
+    for (const key of (state.innocent?.pathReplacements || [])) {
+      if (replacementMap[key]) replacedMoveIds.add(replacementMap[key]);
+    }
+  }
+
   const allItems = [];
   for (const [id, m] of Object.entries(gameData.basic_moves || {})) {
+    if (replacedMoveIds.has(id)) continue;
     allItems.push({ ...m, id, type: 'roll', cat: 'basic', catLabel: 'Basic' });
   }
   const pbMoves = getSheetMoves(state, gameData, extraOtherPlaybookMoveSlots(state), '');
@@ -5219,6 +5243,7 @@ function renderPlaybookQuickActions() {
     }
   }
   for (const m of Object.values(SPECIAL_MOVES)) {
+    if (replacedMoveIds.has(m.id)) continue;
     allItems.push({ ...m, type: 'roll', cat: 'special', catLabel: 'Special' });
   }
   if (adultAccess) {
@@ -5559,11 +5584,26 @@ function renderAll() {
   renderConditions();
   renderPotentialTrack();
   renderPlayTeamMoves();
-  renderPlayMomentBanner();
+  renderMomentOfTruthPanel();
   renderAdvancements();
   renderPlaybookEdgeArea();
   renderPlaybookMovesChecklist();
   doRenderBuilderUi();
+
+  if (els.homeContinue && gameData) {
+    const heroLabel = (state.heroName || state.characterName || '').trim();
+    const pbLabel = gameData?.playbooks?.[state.playbook]?.name || '';
+    const incomplete = Boolean(validateCreation());
+    if (incomplete) {
+      els.homeContinue.textContent = heroLabel
+        ? `Finish Setup — ${heroLabel}`
+        : (pbLabel ? `Finish Setup (${pbLabel})` : 'Continue Setup');
+    } else {
+      els.homeContinue.textContent = heroLabel
+        ? `Continue as ${heroLabel}${pbLabel ? ` (${pbLabel})` : ''}`
+        : (pbLabel ? `Continue (${pbLabel})` : 'Continue');
+    }
+  }
   renderRulesReferencePanel({ gameData, rulesReference: els.rulesReference, query: els.rulesSearch?.value || '' });
   renderGmReferencePanel({
     gameData,
@@ -5831,6 +5871,7 @@ function wireEvents() {
     els.homeCreateNew.addEventListener('click', async () => {
       if (!saveStateToStorage()) return;
       const previous = state;
+      resetTransientTableUi();
       resetCharacterState();
       try {
         characterLibrary.add(stateForExport());
@@ -5850,6 +5891,7 @@ function wireEvents() {
     duplicate.characterName = `${duplicate.characterName || 'Character'} (copy)`;
     try {
       characterLibrary.add(duplicate);
+      resetTransientTableUi();
       setState(sanitizeExternalState(duplicate));
       renderAll();
       setStatus('Character duplicated.');
@@ -6038,6 +6080,12 @@ function wireEvents() {
   bindTextAutosave(els.notes, (val) => { state.notes = val; });
 
   window.addEventListener('beforeunload', flushPendingAutosave);
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && (pendingShift.up || pendingShift.down)) {
+      pendingShift = { up: null, down: null };
+      renderLabels();
+    }
+  });
 
   els.playbook.addEventListener('change', () => {
     state.playbook = els.playbook.value;
